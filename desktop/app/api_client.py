@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import mimetypes
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
+
+from .i18n import ERROR_MESSAGES, get_lang
 
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
@@ -26,54 +30,19 @@ class ApiError(Exception):
 
 
 def translate_api_error(error: Exception) -> str:
+    table = ERROR_MESSAGES.get(get_lang(), ERROR_MESSAGES["kk"])
     if not isinstance(error, ApiError):
-        return "Күтпеген қате орын алды. Қайта көріңіз."
+        return table["unexpected"]
     if error.is_network_error:
-        return "Сервермен байланыс үзілді. FastAPI серверінің іске қосылғанын тексеріңіз."
+        return table["network"]
 
-    detail_map = {
-        "Invalid email or password": "Email немесе құпиясөз қате.",
-        "Email is already registered": "Бұл email тіркелген. Жүйеге кіріңіз.",
-        "Seller already has a store": "Бұл аккаунтта дүкен бар.",
-        "An active store is required": "Партия жариялау үшін белсенді дүкен қажет.",
-        "Buyer role required": "Брондау үшін сатып алушы ретінде кіріңіз.",
-        "Seller role required": "Бұл бөлім тек сатушыларға қолжетімді.",
-        "Batch not found": "Бұл партия қазір қолжетімсіз.",
-        "Batch is not available": "Бұл партия қазір қолжетімсіз.",
-        "Not enough stock": "Қалған өнім саны жеткіліксіз.",
-        "Order total is too large": "Бронь сомасы тым үлкен. Өнім санын азайтыңыз.",
-        "All cart items must belong to the same store": (
-            "Бір тапсырысқа тек бір дүкеннің өнімдері кіреді. "
-            "Басқа дүкеннен тапсырыс беру үшін себетті тазартыңыз."
-        ),
-        "Idempotency key already used for a different reservation": (
-            "Алдыңғы сұрау басқа броньға тиесілі. Қайта бастаңыз."
-        ),
-        "Order not found": "Тапсырыс табылмады.",
-        "Only reserved orders can be accepted": "Бұл тапсырыс бұрын расталған немесе өңделген.",
-        "Only reserved orders can be rejected": "Тек брондалған тапсырыстан бас тартуға болады.",
-        "Only accepted orders can be marked ready": "Тек расталған тапсырыс дайын деп белгіленеді.",
-        "Only accepted or ready orders can be completed": "Тек расталған не дайын тапсырысты аяқтауға болады.",
-        "Order inventory is unavailable": "Тапсырыстың партиялары енді қолжетімсіз.",
-        "Only active batches can be paused": "Тек белсенді партияны тоқтатуға болады.",
-        "Only paused batches can be activated": "Тек тоқтатылған партияны іске қосуға болады.",
-        "Discount price must not exceed regular price": "Жеңілдік бағасы бастапқы бағадан аспауы керек.",
-        "Invalid or expired token": "Сеанстың уақыты аяқталды. Қайта кіріңіз.",
-        "Bearer token required": "Сеанстың уақыты аяқталды. Қайта кіріңіз.",
-    }
-    if error.detail in detail_map:
-        return detail_map[error.detail]
-    if error.status_code == 403:
-        return "Бұл әрекетке рұқсатыңыз жоқ."
-    if error.status_code == 404:
-        return "Сұралған дерек табылмады."
-    if error.status_code == 409:
-        return "Сұрау ағымдағы күймен сәйкес келмеді. Деректерді жаңартып, қайта көріңіз."
-    if error.status_code == 422:
-        return "Енгізілген деректерді тексеріңіз."
-    if error.status_code == 503:
-        return "Дерекқор уақытша қолжетімсіз. Кейінірек қайта көріңіз."
-    return "Сұрау орындалмады. Қайта көріңіз."
+    if error.detail and error.detail in table:
+        return table[error.detail]
+    if error.status_code is not None and str(error.status_code) in table:
+        if error.detail:
+            return f"{table[str(error.status_code)]} ({error.detail})"
+        return table[str(error.status_code)]
+    return error.detail or table["default"]
 
 
 class ObalApiClient:
@@ -93,6 +62,7 @@ class ObalApiClient:
         self.token: str | None = None
         self.user: dict[str, Any] | None = None
         self._client = httpx.Client(base_url=self.base_url, timeout=self.timeout)
+        self._image_cache: dict[str, bytes | None] = {}
 
     def close(self) -> None:
         self._client.close()
@@ -101,6 +71,34 @@ class ObalApiClient:
         self.token = None
         self.user = None
 
+    def resolve_media_url(self, image_url: str | None) -> str | None:
+        if not image_url:
+            return None
+        cleaned = image_url.strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith(("http://", "https://")):
+            return cleaned
+        if cleaned.startswith("/"):
+            return f"{self.base_url}{cleaned}"
+        return f"{self.base_url}/{cleaned}"
+
+    def fetch_image_bytes(self, image_url: str | None) -> bytes | None:
+        full_url = self.resolve_media_url(image_url)
+        if not full_url:
+            return None
+        if full_url in self._image_cache:
+            return self._image_cache[full_url]
+        try:
+            resp = self._client.get(full_url, timeout=5.0)
+            if resp.is_success and resp.content:
+                self._image_cache[full_url] = resp.content
+                return resp.content
+        except httpx.HTTPError:
+            pass
+        self._image_cache[full_url] = None
+        return None
+
     def _request(
         self,
         method: str,
@@ -108,6 +106,7 @@ class ObalApiClient:
         *,
         json_body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
+        files: Any = None,
         authorized: bool = False,
         idempotency_key: str | None = None,
     ) -> Any:
@@ -124,6 +123,7 @@ class ObalApiClient:
                 path,
                 json=json_body,
                 params=params,
+                files=files,
                 headers=headers,
             )
         except httpx.HTTPError as exc:
@@ -136,6 +136,10 @@ class ObalApiClient:
                 raw_detail = payload.get("detail")
                 if isinstance(raw_detail, str):
                     detail = raw_detail
+                elif isinstance(raw_detail, list) and raw_detail:
+                    first = raw_detail[0]
+                    if isinstance(first, dict) and first.get("msg"):
+                        detail = str(first["msg"])
             except ValueError:
                 detail = None
 
@@ -152,15 +156,39 @@ class ObalApiClient:
 
         return response.json()
 
+    # ==================== HEALTH & AUTH ====================
+
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health")
 
-    def register(self, email: str, password: str, role: str) -> dict[str, Any]:
-        return self._request(
-            "POST",
-            "/api/auth/register",
-            json_body={"email": email.strip(), "password": password, "role": role},
-        )
+    def register(
+        self,
+        email: str,
+        password: str,
+        role: str,
+        *,
+        full_name: str | None = None,
+        phone: str | None = None,
+        store_name: str | None = None,
+        store_type: str | None = None,
+        store_city: str | None = None,
+        store_address: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "email": email.strip(),
+            "password": password,
+            "role": role,
+        }
+        if full_name and full_name.strip():
+            body["full_name"] = full_name.strip()
+        if phone and phone.strip():
+            body["phone"] = phone.strip()
+        if role == "seller" and store_name and store_city and store_address:
+            body["store_name"] = store_name.strip()
+            body["store_type"] = store_type or "restaurant"
+            body["store_city"] = store_city.strip()
+            body["store_address"] = store_address.strip()
+        return self._request("POST", "/api/auth/register", json_body=body)
 
     def login(self, email: str, password: str) -> dict[str, Any]:
         result = self._request(
@@ -177,11 +205,45 @@ class ObalApiClient:
         self.user = user
         return user
 
+    def update_me(
+        self,
+        *,
+        full_name: str | None = None,
+        phone: str | None = None,
+        default_delivery_address: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "full_name": full_name.strip() if full_name else None,
+            "phone": phone.strip() if phone else None,
+            "default_delivery_address": default_delivery_address.strip() if default_delivery_address else None,
+        }
+        user = self._request("PATCH", "/api/auth/me", authorized=True, json_body=body)
+        self.user = user
+        return user
+
+    def change_password(self, current_password: str, new_password: str) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/auth/change-password",
+            authorized=True,
+            json_body={
+                "current_password": current_password,
+                "new_password": new_password,
+            },
+        )
+
+    # ==================== CATALOG & CATEGORIES ====================
+
+    def list_categories(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/categories")
+
     def list_catalog(
         self,
         *,
         q: str = "",
         city: str = "",
+        store_type: str | None = None,
+        category: str | None = None,
         unit: str | None = None,
         max_price: str | None = None,
         min_discount: int | None = None,
@@ -196,6 +258,10 @@ class ObalApiClient:
         cleaned_city = city.strip()
         if cleaned_city:
             params["city"] = cleaned_city
+        if store_type:
+            params["store_type"] = store_type
+        if category:
+            params["category"] = category
         if unit:
             params["unit"] = unit
         if max_price is not None and str(max_price).strip():
@@ -206,6 +272,8 @@ class ObalApiClient:
 
     def get_catalog_batch(self, batch_id: str) -> dict[str, Any]:
         return self._request("GET", f"/api/catalog/{batch_id}")
+
+    # ==================== FAVORITES & WSM ====================
 
     def list_favorites(self) -> list[dict[str, Any]]:
         return self._request("GET", "/api/favorites", authorized=True)
@@ -227,16 +295,58 @@ class ObalApiClient:
             body["weights"] = weights
         return self._request("POST", "/api/compare/wsm", json_body=body)
 
+    # ==================== AI ECOSYSTEM ====================
+
     def record_batch_view(self, batch_id: str) -> dict[str, Any]:
         return self._request("POST", f"/api/ai/events/view/{batch_id}", authorized=True)
 
-    def get_buyer_recommendations(self, *, limit: int = 3) -> dict[str, Any]:
+    def get_ai_highlights(self, *, lang: str | None = None, limit: int = 4) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            "/api/ai/highlights",
+            params={"lang": lang or get_lang(), "limit": limit},
+        )
+
+    def get_buyer_recommendations(self, *, limit: int = 4) -> dict[str, Any]:
         return self._request(
             "GET",
             "/api/ai/recommendations",
             authorized=True,
             params={"limit": limit},
         )
+
+    def ask_ai_assistant(
+        self,
+        *,
+        query: str,
+        lang: str | None = None,
+        max_budget: str | None = None,
+        store_type: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "query": query.strip(),
+            "lang": lang or get_lang(),
+        }
+        if max_budget is not None and str(max_budget).strip():
+            body["max_budget"] = str(max_budget).strip()
+        if store_type:
+            body["store_type"] = store_type
+        return self._request(
+            "POST",
+            "/api/ai/assistant",
+            authorized=bool(self.token),
+            json_body=body,
+        )
+
+    def get_seller_ai_insights(self, *, lang: str | None = None) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            "/api/ai/seller/insights",
+            authorized=True,
+            params={"lang": lang or get_lang()},
+        )
+
+    # ==================== ORDERS & MULTI-STORE CHECKOUT ====================
 
     def create_reservation(
         self,
@@ -253,26 +363,31 @@ class ObalApiClient:
             json_body={"batch_id": batch_id, "quantity": quantity},
         )
 
-    def create_cart_order(
+    def checkout_cart(
         self,
         *,
         items: list[dict[str, str]],
         fulfillment_method: str,
-        delivery_address: str | None,
-        idempotency_key: str,
+        delivery_address: str | None = None,
+        delivery_phone: str | None = None,
+        payment_method: str = "pay_on_pickup",
+        sandbox_card: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "items": items,
             "fulfillment_method": fulfillment_method,
-            "payment_method": "pay_at_pickup",
+            "payment_method": payment_method,
         }
         if fulfillment_method == "delivery":
             payload["delivery_address"] = (delivery_address or "").strip()
+        if delivery_phone and delivery_phone.strip():
+            payload["delivery_phone"] = delivery_phone.strip()
+        if payment_method == "card_sandbox" and sandbox_card is not None:
+            payload["sandbox_card"] = sandbox_card
         return self._request(
             "POST",
-            "/api/orders",
+            "/api/orders/checkout",
             authorized=True,
-            idempotency_key=idempotency_key,
             json_body=payload,
         )
 
@@ -283,6 +398,11 @@ class ObalApiClient:
             authorized=True,
             params={"limit": limit, "offset": offset},
         )
+
+    def cancel_buyer_order(self, order_id: str) -> dict[str, Any]:
+        return self._request("PATCH", f"/api/orders/{order_id}/cancel", authorized=True)
+
+    # ==================== SELLER PORTAL & UPLOADS ====================
 
     def get_seller_store(self) -> dict[str, Any] | None:
         try:
@@ -296,18 +416,70 @@ class ObalApiClient:
         self,
         *,
         name: str,
+        store_type: str = "restaurant",
         city: str,
         address: str,
         description: str | None = None,
+        phone: str | None = None,
+        working_hours: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "name": name.strip(),
+            "store_type": store_type or "restaurant",
             "city": city.strip(),
             "address": address.strip(),
         }
         if description and description.strip():
             payload["description"] = description.strip()
+        if phone and phone.strip():
+            payload["phone"] = phone.strip()
+        if working_hours and working_hours.strip():
+            payload["working_hours"] = working_hours.strip()
         return self._request("POST", "/api/seller/store", authorized=True, json_body=payload)
+
+    def update_seller_store(
+        self,
+        *,
+        name: str | None = None,
+        store_type: str | None = None,
+        city: str | None = None,
+        address: str | None = None,
+        description: str | None = None,
+        phone: str | None = None,
+        working_hours: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {}
+        if name is not None and name.strip():
+            payload["name"] = name.strip()
+        if store_type is not None:
+            payload["store_type"] = store_type
+        if city is not None and city.strip():
+            payload["city"] = city.strip()
+        if address is not None and address.strip():
+            payload["address"] = address.strip()
+        if description is not None:
+            payload["description"] = description.strip() or None
+        if phone is not None:
+            payload["phone"] = phone.strip() or None
+        if working_hours is not None:
+            payload["working_hours"] = working_hours.strip() or None
+        return self._request("PATCH", "/api/seller/store", authorized=True, json_body=payload)
+
+    def upload_image(self, file_path: str) -> dict[str, Any]:
+        path = Path(file_path)
+        guessed, _ = mimetypes.guess_type(str(path))
+        ext = path.suffix.lower()
+        if ext in (".jpg", ".jpeg"):
+            content_type = "image/jpeg"
+        elif ext == ".png":
+            content_type = "image/png"
+        elif ext == ".webp":
+            content_type = "image/webp"
+        else:
+            content_type = guessed or "image/jpeg"
+        data = path.read_bytes()
+        files = {"file": (path.name, data, content_type)}
+        return self._request("POST", "/api/uploads/image", files=files, authorized=True)
 
     def publish_batch(
         self,
@@ -319,17 +491,24 @@ class ObalApiClient:
         regular_price: str,
         discount_price: str,
         expires_at_iso: str,
+        image_url: str | None = None,
+        category_slug: str | None = None,
     ) -> dict[str, Any]:
+        product_body: dict[str, Any] = {
+            "name": product_name.strip(),
+            "unit": unit,
+            "description": description.strip() if description and description.strip() else None,
+        }
+        if image_url and image_url.strip():
+            product_body["image_url"] = image_url.strip()
+        if category_slug and category_slug.strip():
+            product_body["category_slug"] = category_slug.strip()
         return self._request(
             "POST",
             "/api/seller/batches",
             authorized=True,
             json_body={
-                "product": {
-                    "name": product_name.strip(),
-                    "unit": unit,
-                    "description": description.strip() if description and description.strip() else None,
-                },
+                "product": product_body,
                 "quantity": quantity,
                 "regular_price": regular_price,
                 "discount_price": discount_price,
@@ -345,19 +524,46 @@ class ObalApiClient:
         batch_id: str,
         *,
         status: str | None = None,
+        regular_price: str | None = None,
         discount_price: str | None = None,
+        quantity_available: str | None = None,
+        expires_at_iso: str | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        unit: str | None = None,
+        image_url: str | None = None,
+        category_slug: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {}
         if status is not None:
             payload["status"] = status
+        if regular_price is not None:
+            payload["regular_price"] = regular_price
         if discount_price is not None:
             payload["discount_price"] = discount_price
+        if quantity_available is not None:
+            payload["quantity_available"] = quantity_available
+        if expires_at_iso is not None:
+            payload["expires_at"] = expires_at_iso
+        if name is not None:
+            payload["name"] = name.strip()
+        if description is not None:
+            payload["description"] = description.strip()
+        if unit is not None:
+            payload["unit"] = unit
+        if image_url is not None and image_url.strip():
+            payload["image_url"] = image_url.strip()
+        if category_slug is not None and category_slug.strip():
+            payload["category_slug"] = category_slug.strip()
         return self._request(
             "PATCH",
             f"/api/seller/batches/{batch_id}",
             authorized=True,
             json_body=payload,
         )
+
+    def delete_seller_batch(self, batch_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/api/seller/batches/{batch_id}", authorized=True)
 
     def list_seller_orders(self, *, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         return self._request(
@@ -378,3 +584,42 @@ class ObalApiClient:
 
     def complete_seller_order(self, order_id: str) -> dict[str, Any]:
         return self._request("PATCH", f"/api/seller/orders/{order_id}/complete", authorized=True)
+
+    # ==================== ADMIN PANEL ====================
+
+    def get_admin_stats(self) -> dict[str, Any]:
+        return self._request("GET", "/api/admin/stats", authorized=True)
+
+    def list_admin_users(self, *, role: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"limit": limit}
+        if role:
+            params["role"] = role
+        return self._request("GET", "/api/admin/users", authorized=True, params=params)
+
+    def set_admin_user_status(self, user_id: str, is_active: bool) -> dict[str, Any]:
+        return self._request(
+            "PATCH",
+            f"/api/admin/users/{user_id}/status",
+            authorized=True,
+            json_body={"is_active": is_active},
+        )
+
+    def list_admin_stores(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/admin/stores", authorized=True, params={"limit": limit})
+
+    def set_admin_store_status(self, store_id: str, is_active: bool) -> dict[str, Any]:
+        return self._request(
+            "PATCH",
+            f"/api/admin/stores/{store_id}/status",
+            authorized=True,
+            json_body={"is_active": is_active},
+        )
+
+    def list_admin_batches(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/admin/batches", authorized=True, params={"limit": limit})
+
+    def delete_admin_batch(self, batch_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/api/admin/batches/{batch_id}", authorized=True)
+
+    def list_admin_orders(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/admin/orders", authorized=True, params={"limit": limit})

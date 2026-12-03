@@ -18,7 +18,15 @@ PostgreSQL жүйесінде `obalai` дерекқорын құрып, `backend
 cd backend
 python -m pip install -r requirements.txt
 python -m alembic upgrade head
+python -m app.seed
 python -m uvicorn app.main:app
+```
+
+Әкімші аккаунтын қауіпсіз түрде құру (қарапайым `/register` арқылы `admin` рөлі жасалмайды):
+
+```powershell
+cd backend
+python -m app.create_admin --email admin@obalai.kz --password "<strong-password>"
 ```
 
 Сервер `http://127.0.0.1:8000` мекенжайында іске қосылады ([веб-демо](http://127.0.0.1:8000/demo/), [Swagger UI](http://127.0.0.1:8000/docs), `/health`).
@@ -105,6 +113,13 @@ Blueprint PostgreSQL байланысын баптайды, JWT кілтін ж�
 
 ## Қазіргі күйі
 
-Тіркелу, жүйеге кіру, дүкен ашу, партия жариялау, каталогтан іздеу, сатып алушының брондауы (`Idempotency-Key` қолдауымен) және сатушының тапсырыстарды қарап, «Растау» арқылы қабылдауы FastAPI API мен PySide6 desktop-қосымшасында қолжетімді. Келесі кезең — сатып алушы тапсырыстарының тізімін және статусын қосу. AI мүмкіндіктері нақты деректер жиналғаннан кейін кезең-кезеңімен қосылады.
+FastAPI + PostgreSQL (миграциялар `0001`–`0005`), **PySide6 desktop-қосымшасы** және **веб-демо (`/demo/`)** толық синхрондалған:
+- **Көптілді интерфейс:** Қазақша / Русский / English (KZ / RU / EN) ауыстырғышы.
+- **Мекеме түрлері мен фото:** мейрамханалар, кафелер, наубайханалар, кондитерліктер, супермаркеттер мен дүкендер; өнім фотосын жүктеу (`POST /api/uploads/image`) және санаттар сүзгісі.
+- **AI мүмкіндіктері:** барлығына көрінетін AI таңдаулары (`/api/ai/highlights`), интерактивті **ObalAi AI-көмекші** (`POST /api/ai/assistant`), дербес TF-IDF ұсыныстары (`GET /api/ai/recommendations` — `< 3` әрекетте адал `insufficient_data` + фоллбэк), WSM салыстыруы (`POST /api/compare/wsm`) және **Seller AI** баға кеңестері (`GET /api/ai/seller/insights`).
+- **Көп дүкенді себет және төлем:** `localStorage` себеті, дүкендер бойынша бөлу (`POST /api/orders/checkout`), жеткізу есебі (`500 ₸`, `3 000 ₸`-дан бастап тегін) және адал **Sandbox** онлайн-төлем (карта / Kaspi QR / алған кезде төлеу).
+- **Жеке кабинет, сатушы және әкімші панелі:** профильді өңдеу, құпиясөз ауыстыру, тапсырыстар тарихы мен болдырмау, таңдаулылар, партияларды басқару, толық тапсырыс статустары (`accept/reject/ready/complete`) және RBAC-қорғалған әкімші панелі (`/api/admin/*`).
+
+Тестілеу (`backend/`): `python -m pytest -v` (13 интеграциялық PostgreSQL тесті).
 
 Жоба репозиторийі: [github.com/heewonenn/ObalAI](https://github.com/heewonenn/ObalAI).

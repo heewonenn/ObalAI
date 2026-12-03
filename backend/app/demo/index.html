@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Жергілікті дүкендер мен дәмханалардың жеңілдікпен ұсынған өнімдерін табыңыз.">
+  <meta name="description" content="ObalAi — жергілікті мейрамхана, кафе, наубайхана және супермаркеттерден жеңілдікпен азық-түлік құтқару маркетплейсі.">
   <meta name="theme-color" content="#f7f5ee">
-  <title>ObalAi — Азық-түлік каталогы</title>
+  <title>ObalAi — Жергілікті тағамды құтқару маркетплейсі</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
@@ -13,116 +13,178 @@
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="#catalog" data-view="catalog" aria-label="ObalAi басты беті">
-        <img src="favicon.svg" width="37" height="37" alt="">
+      <a class="brand" href="#catalog" data-view="catalog" aria-label="ObalAi">
+        <img src="favicon.svg" width="34" height="34" alt="">
         <span>Obal<span class="brand-ai">Ai</span></span>
       </a>
-      <nav class="menu" aria-label="Негізгі мәзір">
-        <a href="#catalog" data-view="catalog" aria-current="page">Каталог</a>
-        <a href="#seller" data-view="seller">Сатушыға</a>
+
+      <nav class="menu" data-i18n-aria="nav_menu_aria" aria-label="Негізгі мәзір">
+        <a href="#catalog" data-view="catalog" aria-current="page" data-i18n="nav_catalog">Каталог</a>
+        <a id="nav-buyer-link" href="#buyer" data-view="buyer" data-i18n="nav_buyer" hidden>Кабинет</a>
+        <a href="#seller" data-view="seller" data-i18n="nav_seller">Сатушыға</a>
+        <a id="nav-admin-link" href="#admin" data-view="admin" data-i18n="nav_admin" hidden>Админ</a>
       </nav>
+
       <div class="session">
+        <button id="header-ai-btn" class="button button-ai button-small" type="button">
+          <span class="ai-spark" aria-hidden="true">✦</span>
+          <span data-i18n="nav_ai_assistant">AI көмекші</span>
+        </button>
+
+        <div class="lang-switch" role="group" data-i18n-aria="lang_switcher_aria" aria-label="Тілді таңдау">
+          <button type="button" class="lang-btn" data-lang-btn="kk" aria-pressed="true">KZ</button>
+          <button type="button" class="lang-btn" data-lang-btn="ru" aria-pressed="false">RU</button>
+          <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+        </div>
+
         <button id="nav-cart" class="button button-small cart-nav" type="button" data-view="checkout">Себет (0)</button>
         <span id="session-label" class="session-label" hidden></span>
         <button id="sign-in" class="button button-outline button-small" type="button" data-auth="login">
-          Кіру <span aria-hidden="true">↗</span>
+          <span data-i18n="nav_sign_in">Кіру</span>
         </button>
-        <button id="sign-out" class="button button-outline button-small" type="button" hidden>Шығу</button>
+        <button id="sign-out" class="button button-outline button-small" type="button" data-i18n="nav_sign_out" hidden>Шығу</button>
       </div>
     </div>
   </header>
 
   <main class="wrap">
+    <!-- ==================== CATALOG VIEW ==================== -->
     <div id="catalog-view">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow"><span aria-hidden="true"></span> Жергілікті азық-түлік</p>
-          <h1 id="hero-title">Жақсы тағамға <em>екінші мүмкіндік</em></h1>
-          <p class="hero-description">Жергілікті дүкендер мен дәмханалардың жеңілдікпен ұсынған өнімдерін табыңыз.</p>
+          <p class="eyebrow"><span aria-hidden="true"></span> <span data-i18n="hero_eyebrow">Азық-түлікті құтқару · Қазақстан</span></p>
+          <h1 id="hero-title">
+            <span data-i18n="hero_title_1">Жақсы тағамға</span>
+            <em data-i18n="hero_title_em">екінші мүмкіндік</em>
+          </h1>
+          <p class="hero-description" data-i18n="hero_desc">Мейрамхана, дәмхана, наубайхана және супермаркеттерден 70%-ға дейінгі жеңілдікпен балғын тағам алыңыз.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="#offers">Каталогты қарау <span aria-hidden="true">↓</span></a>
-            <a class="button button-text" href="#seller" data-view="seller">Партия қосу <span aria-hidden="true">↗</span></a>
+            <a class="button button-primary" href="#offers"><span data-i18n="hero_cta_catalog">Каталогты қарау</span> <span aria-hidden="true">↓</span></a>
+            <button id="hero-ai-btn" class="button button-ai" type="button"><span class="ai-spark" aria-hidden="true">✦</span> <span data-i18n="hero_cta_ai">AI көмекшіден сұрау</span></button>
+            <a class="button button-text" href="#seller" data-view="seller"><span data-i18n="hero_cta_seller">Серіктес болу</span> <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="hero-stats" aria-hidden="true">
+            <span data-i18n="hero_stat_1">−70%-ға дейін жеңілдік</span>
+            <span data-i18n="hero_stat_2">Тікелей PostgreSQL каталогы</span>
+            <span data-i18n="hero_stat_3">Көп дүкенді себет</span>
           </div>
         </div>
         <div class="hero-image" aria-hidden="true"></div>
       </section>
 
+      <!-- ALWAYS-VISIBLE AI RECOMMENDATIONS PANEL -->
+      <section id="ai-recommendations" class="ai-panel" aria-labelledby="ai-title">
+        <div class="ai-header">
+          <div>
+            <p class="eyebrow ai-eyebrow"><span aria-hidden="true"></span> OBALAI AI ENGINE</p>
+            <h2 id="ai-title" data-i18n="ai_section_title_guest">AI үздік таңдаулары</h2>
+            <p id="ai-meta" class="section-subtitle"></p>
+            <div id="ai-progress-wrap" class="ai-progress-wrap" hidden>
+              <div class="ai-progress-track"><div id="ai-progress-fill" class="ai-progress-fill"></div></div>
+            </div>
+          </div>
+          <div class="ai-header-actions">
+            <button id="ai-panel-assistant" class="button button-ai button-small" type="button">
+              <span class="ai-spark" aria-hidden="true">✦</span>
+              <span data-i18n="ai_section_open_assistant">AI көмекшіні ашу</span>
+            </button>
+            <button id="ai-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+          </div>
+        </div>
+        <p id="ai-state" class="feedback" role="status" hidden></p>
+        <div id="ai-list" class="ai-list"></div>
+      </section>
+
+      <!-- CATALOG SECTION -->
       <section id="offers" class="catalog" aria-labelledby="catalog-title">
         <div class="section-header">
           <div>
-            <h2 id="catalog-title">Қолжетімді өнімдер</h2>
+            <h2 id="catalog-title" data-i18n="catalog_title">Қолжетімді ұсыныстар</h2>
             <p id="catalog-count" class="section-subtitle" aria-live="polite" hidden></p>
           </div>
           <form id="catalog-search" class="search" role="search">
-            <label class="sr-only" for="catalog-query">Өнім атауы бойынша іздеу</label>
+            <label class="sr-only" for="catalog-query" data-i18n="catalog_search_btn">Іздеу</label>
             <span class="search-input">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 4.5 4.5" stroke-linecap="round"/></svg>
-              <input id="catalog-query" name="q" type="search" placeholder="Өнімді іздеу" maxlength="180">
-              <button id="catalog-clear" type="button" class="search-clear" aria-label="Іздеуді тазалау" hidden>×</button>
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 4.5 4.5" stroke-linecap="round"/></svg>
+              <input id="catalog-query" name="q" type="search" data-i18n-placeholder="catalog_search_placeholder" placeholder="Тағам, мейрамхана немесе сипаттама іздеу…" maxlength="180">
+              <button id="catalog-clear" type="button" class="search-clear" data-i18n-aria="catalog_clear_aria" aria-label="Іздеуді тазалау" hidden>×</button>
             </span>
-            <button class="button button-dark" type="submit">Іздеу</button>
+            <button class="button button-dark" type="submit" data-i18n="catalog_search_btn">Іздеу</button>
           </form>
         </div>
-        <form id="catalog-filters" class="catalog-filters" aria-label="Сүзгілер және сұрыптау">
-          <input id="filter-city" name="city" type="text" placeholder="Қала (барлығы)" maxlength="120">
-          <select id="filter-unit" name="unit" aria-label="Өлшем бірлігі">
-            <option value="">Барлық бірлік</option>
-            <option value="piece">Дана</option>
-            <option value="kg">Килограмм</option>
-            <option value="portion">Порция</option>
-          </select>
-          <input id="filter-max-price" name="max_price" type="number" min="0" step="1" placeholder="Макс. баға, ₸">
-          <select id="filter-sort" name="sort" aria-label="Сұрыптау">
-            <option value="expires_asc">Мерзімі жақын</option>
-            <option value="price_asc">Ең арзан</option>
-            <option value="price_desc">Ең қымбат</option>
-            <option value="discount_desc">Жеңілдігі жоғары</option>
-          </select>
-          <button class="button button-outline button-small" type="submit">Сүзгілеу</button>
-          <button id="filters-reset" class="button button-text button-small" type="button">Тазарту</button>
-        </form>
-        <p id="catalog-booking-feedback" class="feedback" role="status" tabindex="-1" hidden></p>
-        <div id="booking-pending" class="feedback booking-pending" hidden>
-          <p>Алдыңғы броньдың нәтижесі әзірге белгісіз.</p>
-          <button id="booking-retry" class="button button-outline button-small" type="button">Броньды тексеру</button>
+
+        <!-- QUICK VENUE-TYPE FILTER PILLS -->
+        <div id="venue-pills" class="venue-pills" role="group" aria-label="Мекеме түрлері">
+          <button type="button" class="venue-pill active" data-venue-filter="" data-i18n="filter_all_venues">Барлығы</button>
+          <button type="button" class="venue-pill" data-venue-filter="restaurant" data-i18n="venue_restaurant">Мейрамхана</button>
+          <button type="button" class="venue-pill" data-venue-filter="cafe" data-i18n="venue_cafe">Кафе</button>
+          <button type="button" class="venue-pill" data-venue-filter="bakery" data-i18n="venue_bakery">Наубайхана</button>
+          <button type="button" class="venue-pill" data-venue-filter="pastry" data-i18n="venue_pastry">Кондитерлік</button>
+          <button type="button" class="venue-pill" data-venue-filter="supermarket" data-i18n="venue_supermarket">Супермаркет</button>
+          <button type="button" class="venue-pill" data-venue-filter="grocery" data-i18n="venue_grocery">Дүкен</button>
         </div>
-        <section id="ai-recommendations" class="ai-panel" aria-labelledby="ai-title" hidden>
-          <div class="ai-header">
-            <div>
-              <h3 id="ai-title">Жеке AI ұсыныстар</h3>
-              <p id="ai-meta" class="section-subtitle"></p>
-            </div>
-            <button id="ai-refresh" class="button button-outline button-small" type="button">Жаңарту</button>
-          </div>
-          <p id="ai-state" class="feedback" role="status" hidden></p>
-          <div id="ai-list" class="ai-list"></div>
-        </section>
+
+        <form id="catalog-filters" class="catalog-filters" aria-label="Сүзгілер">
+          <select id="filter-category" name="category" aria-label="Category">
+            <option value="" data-i18n="filter_all_categories">Барлық санаттар</option>
+          </select>
+          <input id="filter-city" name="city" type="text" data-i18n-placeholder="filter_city" placeholder="Қала (барлығы)" maxlength="120">
+          <select id="filter-unit" name="unit" aria-label="Unit">
+            <option value="" data-i18n="filter_all_units">Барлық бірлік</option>
+            <option value="portion" data-i18n="unit_portion">Порция</option>
+            <option value="piece" data-i18n="unit_piece">Дана</option>
+            <option value="kg" data-i18n="unit_kg">Килограмм</option>
+          </select>
+          <input id="filter-max-price" name="max_price" type="number" min="0" step="50" data-i18n-placeholder="filter_max_price" placeholder="Макс. баға, ₸">
+          <select id="filter-min-discount" name="min_discount" aria-label="Discount">
+            <option value="" data-i18n="filter_discount_any">Кез келген жеңілдік</option>
+            <option value="20" data-i18n="filter_discount_20">20%-дан жоғары</option>
+            <option value="35" data-i18n="filter_discount_35">35%-дан жоғары</option>
+            <option value="50" data-i18n="filter_discount_50">50%-дан жоғары</option>
+          </select>
+          <select id="filter-sort" name="sort" aria-label="Sort">
+            <option value="expires_asc" data-i18n="sort_expires_asc">Мерзімі жақын</option>
+            <option value="price_asc" data-i18n="sort_price_asc">Ең арзан</option>
+            <option value="price_desc" data-i18n="sort_price_desc">Ең қымбат</option>
+            <option value="discount_desc" data-i18n="sort_discount_desc">Жеңілдігі жоғары</option>
+          </select>
+          <button class="button button-outline button-small" type="submit" data-i18n="filter_apply">Қолдану</button>
+          <button id="filters-reset" class="button button-text button-small" type="button" data-i18n="filter_reset">Тазарту</button>
+        </form>
+
+        <p id="catalog-booking-feedback" class="feedback" role="status" tabindex="-1" hidden></p>
         <div id="catalog-state" class="catalog-state" role="status" aria-live="polite" hidden></div>
         <div id="catalog-list" class="catalog-list"></div>
-        <button id="catalog-more" class="button button-outline catalog-more" type="button" hidden>Тағы көрсету</button>
+        <button id="catalog-more" class="button button-outline catalog-more" type="button" data-i18n="catalog_more" hidden>Тағы көрсету</button>
       </section>
     </div>
 
+    <!-- ==================== PRODUCT DETAIL VIEW ==================== -->
     <section id="detail-view" class="seller-view" aria-labelledby="detail-title" hidden>
       <div class="seller-heading">
-        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> Каталогқа оралу</a>
+        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> <span data-i18n="detail_back">Каталогқа оралу</span></a>
       </div>
       <p id="detail-feedback" class="feedback" role="status" hidden></p>
       <div class="checkout-grid">
         <article class="surface detail-card">
+          <div id="detail-media" class="detail-media"></div>
           <div class="detail-badges">
+            <span id="detail-venue" class="venue-pill-sm"></span>
+            <span id="detail-category" class="category-pill-sm" hidden></span>
             <span id="detail-unit" class="detail-unit"></span>
             <span id="detail-discount" class="product-discount" hidden></span>
+            <span id="detail-urgency" class="urgency-pill"></span>
           </div>
           <h1 id="detail-title" class="detail-title"></h1>
           <p id="detail-description" class="detail-description"></p>
           <div class="store-details">
-            <strong>Маңызды ақпарат</strong>
+            <strong data-i18n="detail_info_title">Маңызды ақпарат</strong>
             <p id="detail-expiry"></p>
             <p id="detail-stock"></p>
-            <p>Брондалған өнім дүкенде алып кету немесе жеткізу арқылы беріледі. Төлем алған кезде жасалады.</p>
+            <p data-i18n="detail_policy"></p>
           </div>
         </article>
+
         <aside class="surface detail-card">
           <div class="product-price">
             <strong id="detail-price"></strong>
@@ -131,285 +193,729 @@
           <p id="detail-savings" class="savings-text" hidden></p>
           <div class="store-details">
             <div class="form-symbol" aria-hidden="true">⌂</div>
-            <p class="form-step">Алып кету мекенжайы</p>
+            <p class="form-step" data-i18n="detail_pickup_title">Мекеме және мекенжай</p>
             <strong id="detail-store-name"></strong>
             <p id="detail-store-address"></p>
-            <p>Алып кету: Тегін · Жеткізу мекенжайын себетте таңдауға болады.</p>
+            <p id="detail-store-hours" hidden></p>
+            <p id="detail-store-phone" hidden></p>
           </div>
           <div id="detail-buyer-controls" class="stack">
-            <label>Саны <span id="detail-qty-unit"></span>
-              <input id="detail-qty" type="number" min="0.001" step="0.001" value="1">
+            <label><span data-i18n="detail_qty_label">Саны</span> <span id="detail-qty-unit"></span>
+              <input id="detail-qty" type="number" min="0.001" step="1" value="1">
             </label>
-            <button id="detail-add-cart" class="button button-outline stretch" type="button">Себетке қосу</button>
-            <button id="detail-buy-now" class="button button-primary stretch" type="button">Бірден рәсімдеу →</button>
+            <button id="detail-add-cart" class="button button-outline stretch" type="button" data-i18n="detail_add_cart">Себетке қосу</button>
+            <button id="detail-buy-now" class="button button-primary stretch" type="button" data-i18n="detail_buy_now">Бірден рәсімдеу →</button>
+            <div class="detail-secondary-actions">
+              <button id="detail-fav-btn" class="button button-text button-small" type="button">♡</button>
+              <button id="detail-compare-btn" class="button button-text button-small" type="button">⇄</button>
+            </div>
           </div>
           <div id="detail-seller-note" class="stack" hidden>
-            <p class="product-booking-hint">Брондау тек сатып алушыларға қолжетімді.</p>
-            <button id="detail-switch-buyer" class="button button-outline stretch" type="button">Сатып алушы ретінде кіру</button>
+            <p class="product-booking-hint" data-i18n="card_seller_hint"></p>
+            <button id="detail-switch-buyer" class="button button-outline stretch" type="button" data-i18n="card_switch_buyer">Сатып алушы болып кіру</button>
           </div>
         </aside>
       </div>
     </section>
 
+    <!-- ==================== MULTI-STORE CHECKOUT VIEW ==================== -->
     <section id="checkout-view" class="seller-view" aria-labelledby="checkout-title" hidden>
       <div class="seller-heading">
-        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> Каталогқа оралу</a>
-        <h1 id="checkout-title">Себет және тапсырысты рәсімдеу</h1>
-        <div class="stepper" aria-label="Рәсімдеу қадамдары">
-          <span class="step-chip done">1. Себет</span>
+        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> <span data-i18n="detail_back">Каталогқа оралу</span></a>
+        <h1 id="checkout-title" data-i18n="checkout_title">Себет және тапсырысты рәсімдеу</h1>
+        <div class="stepper">
+          <span class="step-chip done" data-i18n="step_1">1. Себет</span>
           <span aria-hidden="true">→</span>
-          <span class="step-chip active">2. Рәсімдеу</span>
+          <span class="step-chip active" data-i18n="step_2">2. Рәсімдеу</span>
           <span aria-hidden="true">→</span>
-          <span class="step-chip">3. Растау</span>
+          <span class="step-chip" data-i18n="step_3">3. Растау</span>
         </div>
       </div>
+
       <p id="checkout-feedback" class="feedback" role="status" tabindex="-1" hidden></p>
+
       <div id="checkout-empty" class="catalog-state" hidden>
-        <h3>Себетіңіз әзірге бос</h3>
-        <p>Каталогтан өнімдерді таңдап, себетке қосыңыз.</p>
-        <button class="button button-primary" type="button" data-view="catalog" style="margin-top:14px">Каталогқа өту</button>
+        <h3 data-i18n="checkout_empty_title">Себетіңіз әзірге бос</h3>
+        <p data-i18n="checkout_empty_desc">Каталогтан немесе AI көмекшіден өнімдерді таңдап, себетке қосыңыз.</p>
+        <button class="button button-primary" type="button" data-view="catalog" data-i18n="checkout_go_catalog" style="margin-top:14px">Каталогқа өту</button>
       </div>
+
       <div id="checkout-body" class="checkout-grid" hidden>
         <div class="stack">
           <section class="surface">
             <div class="seller-orders-header">
               <div>
-                <p class="form-step">01 / Себеттегі өнімдер</p>
-                <h2>Таңдалған партиялар</h2>
+                <p class="form-step" data-i18n="checkout_step_items">01 / Себеттегі өнімдер</p>
+                <h2 data-i18n="checkout_items_title">Дүкендер бойынша таңдалған партиялар</h2>
               </div>
-              <button id="checkout-clear" class="button button-text button-small" type="button">Тазарту</button>
+              <button id="checkout-clear" class="button button-text button-small" type="button" data-i18n="checkout_clear">Тазарту</button>
             </div>
-            <ul id="checkout-items" class="checkout-items" role="list"></ul>
+            <div id="checkout-store-groups" class="stack"></div>
           </section>
 
           <section class="surface stack">
-            <p class="form-step">02 / Алу тәсілі және мекенжай</p>
+            <p class="form-step" data-i18n="checkout_step_fulfill">02 / Алу тәсілі және байланыс</p>
             <div class="option-grid">
               <label class="option-card">
                 <input type="radio" name="fulfillment_method" value="pickup" checked>
-                <span><strong>Алып кету · Тегін</strong><small>Дүкеннен өзіңіз барып аласыз</small></span>
+                <span>
+                  <strong data-i18n="checkout_pickup_title">Алып кету · Тегін</strong>
+                  <small data-i18n="checkout_pickup_desc">Мекемеден өзіңіз барып аласыз</small>
+                </span>
               </label>
               <label class="option-card">
                 <input type="radio" name="fulfillment_method" value="delivery">
-                <span><strong>Жеткізу</strong><small>Көрсетілген мекенжайға жеткізу</small></span>
+                <span>
+                  <strong data-i18n="checkout_delivery_title">Жеткізу · 500 ₸ / дүкен</strong>
+                  <small data-i18n="checkout_delivery_desc">Бір дүкеннен 3 000 ₸ бастап тегін</small>
+                </span>
               </label>
             </div>
+
             <div id="checkout-pickup-box" class="store-details">
-              <p class="form-step">Алып кету мекенжайы</p>
-              <strong id="checkout-pickup-store"></strong>
-              <p id="checkout-pickup-address"></p>
-              <p>Тапсырыс расталған соң кассада тапсырыс кодын көрсетіңіз.</p>
+              <p class="form-step" data-i18n="checkout_pickup_locations">Алып кету мекенжайлары</p>
+              <ul id="checkout-pickup-locations" class="pickup-locations" role="list"></ul>
             </div>
-            <label id="checkout-delivery-box" hidden>Жеткізу мекенжайы
-              <input id="checkout-delivery-address" type="text" maxlength="500" placeholder="Мысалы: Алматы, Абай даңғылы, 15, 24-пәтер">
+
+            <div id="checkout-delivery-box" class="stack" hidden>
+              <label><span data-i18n="checkout_delivery_address">Жеткізу мекенжайы</span>
+                <input id="checkout-delivery-address" type="text" maxlength="500" data-i18n-placeholder="checkout_delivery_address_ph" placeholder="Мысалы: Алматы, Абай даңғылы, 15, 24-пәтер">
+              </label>
+            </div>
+
+            <label><span data-i18n="checkout_delivery_phone">Байланыс телефоны</span>
+              <input id="checkout-delivery-phone" type="tel" maxlength="32" data-i18n-placeholder="checkout_delivery_phone_ph" placeholder="+7 777 123 45 67">
             </label>
           </section>
 
           <section class="surface stack">
-            <p class="form-step">03 / Төлем тәсілі</p>
+            <p class="form-step" data-i18n="checkout_step_payment">03 / Төлем тәсілі</p>
             <label class="option-card">
-              <input type="radio" name="payment_method" value="pay_at_pickup" checked>
-              <span><strong>Алып кету / жеткізу кезінде төлеу</strong><small>Қолма-қол немесе дүкен терминалы арқылы төлейсіз</small></span>
+              <input type="radio" name="payment_method" value="pay_on_pickup" checked>
+              <span>
+                <strong data-i18n="checkout_pay_pickup_title">Алып кету / жеткізу кезінде төлеу</strong>
+                <small data-i18n="checkout_pay_pickup_desc">Қолма-қол немесе мекеме терминалы арқылы</small>
+              </span>
             </label>
-            <label class="option-card disabled-option">
-              <input type="radio" name="payment_method" value="online" disabled>
-              <span><strong>Онлайн банктік карта (қосылу кезеңінде)</strong><small>Нақты төлем провайдері қосылған соң қолжетімді болады.</small></span>
+            <label class="option-card">
+              <input type="radio" name="payment_method" value="card_sandbox">
+              <span>
+                <strong><span data-i18n="checkout_pay_card_title">Банктік карта</span> <span class="sandbox-tag" data-i18n="sandbox_badge">Тест / Sandbox</span></strong>
+                <small data-i18n="checkout_pay_card_desc">Тестілік режимде онлайн төлем</small>
+              </span>
             </label>
+            <div id="sandbox-card-box" class="sandbox-panel stack" hidden>
+              <div class="sandbox-panel-head">
+                <span class="sandbox-notice" data-i18n="sandbox_card_notice"></span>
+                <button id="sandbox-card-fill" class="button button-outline button-small" type="button" data-i18n="sandbox_card_fill">Тест картасын толтыру</button>
+              </div>
+              <label><span data-i18n="sandbox_card_number">Карта нөмірі</span>
+                <input id="sandbox-card-number" type="text" inputmode="numeric" maxlength="25" placeholder="4242 4242 4242 4242">
+              </label>
+              <div class="fields two">
+                <label><span data-i18n="sandbox_card_expiry">Мерзімі (MM/YY)</span>
+                  <input id="sandbox-card-expiry" type="text" maxlength="7" placeholder="12/28">
+                </label>
+                <label><span data-i18n="sandbox_card_cvc">CVC</span>
+                  <input id="sandbox-card-cvc" type="text" inputmode="numeric" maxlength="4" placeholder="424">
+                </label>
+              </div>
+            </div>
+
+            <label class="option-card">
+              <input type="radio" name="payment_method" value="kaspi_qr_sandbox">
+              <span>
+                <strong><span data-i18n="checkout_pay_kaspi_title">Kaspi QR</span> <span class="sandbox-tag" data-i18n="sandbox_badge">Тест / Sandbox</span></strong>
+                <small data-i18n="checkout_pay_kaspi_desc">Тестілік режимде QR төлемі</small>
+              </span>
+            </label>
+            <div id="sandbox-kaspi-box" class="sandbox-panel kaspi-panel" hidden>
+              <div id="sandbox-kaspi-qr" class="confirm-qr"></div>
+              <div class="stack">
+                <strong>Kaspi QR · <span class="sandbox-tag" data-i18n="sandbox_badge">Тест / Sandbox</span></strong>
+                <p class="sandbox-notice" data-i18n="sandbox_kaspi_notice"></p>
+              </div>
+            </div>
           </section>
         </div>
 
         <aside class="surface stack checkout-summary">
-          <h2>Тапсырыс қорытындысы</h2>
-          <div class="summary-row"><span>Бастапқы баға:</span><span id="sum-original">0 ₸</span></div>
-          <div class="summary-row"><span>Сіздің үнеміңіз:</span><span id="sum-savings" class="savings-text">0 ₸</span></div>
-          <div class="summary-row"><span>Алу тәсілі:</span><span id="sum-fulfill">Алып кету (Тегін)</span></div>
+          <h2 data-i18n="checkout_summary_title">Тапсырыс қорытындысы</h2>
+          <div class="summary-row"><span data-i18n="checkout_sum_stores">Мекемелер саны:</span><span id="sum-stores">0</span></div>
+          <div class="summary-row"><span data-i18n="checkout_sum_original">Бастапқы баға:</span><span id="sum-original">0 ₸</span></div>
+          <div class="summary-row"><span data-i18n="checkout_sum_savings">Сіздің үнеміңіз:</span><span id="sum-savings" class="savings-text">0 ₸</span></div>
+          <div class="summary-row"><span data-i18n="checkout_sum_delivery">Жеткізу ақысы:</span><span id="sum-delivery">0 ₸</span></div>
           <hr class="summary-line">
-          <div class="summary-row summary-total"><strong>Барлығы:</strong><strong id="sum-total">0 ₸</strong></div>
+          <div class="summary-row summary-total"><strong data-i18n="checkout_sum_total">Барлығы:</strong><strong id="sum-total">0 ₸</strong></div>
           <p id="checkout-auth-notice" class="product-booking-hint" hidden></p>
           <div id="checkout-auth-actions" class="booking-auth-actions" hidden>
-            <button id="checkout-login" class="button button-primary stretch" type="button">Кіру (себет сақталады)</button>
-            <button id="checkout-register" class="button button-outline stretch" type="button">Сатып алушы болып тіркелу</button>
+            <button id="checkout-login" class="button button-primary stretch" type="button" data-i18n="checkout_login_btn">Кіру</button>
+            <button id="checkout-register" class="button button-outline stretch" type="button" data-i18n="checkout_register_btn">Сатып алушы болып тіркелу</button>
           </div>
-          <button id="checkout-confirm" class="button button-primary stretch" type="button">Броньды растау →</button>
-          <p class="panel-help">Бронь жасалғаннан кейін қалдық автоматты түрде сізге бекітіледі.</p>
+          <button id="checkout-confirm" class="button button-primary stretch" type="button" data-i18n="checkout_confirm_btn">Тапсырысты растау →</button>
         </aside>
       </div>
     </section>
 
+    <!-- ==================== CONFIRMATION VIEW ==================== -->
     <section id="confirmation-view" class="seller-view" aria-labelledby="confirm-title" hidden>
-      <div class="stepper" aria-label="Рәсімдеу қадамдары">
-        <span class="step-chip done">1. Себет</span>
+      <div class="stepper">
+        <span class="step-chip done" data-i18n="step_1">1. Себет</span>
         <span aria-hidden="true">→</span>
-        <span class="step-chip done">2. Рәсімдеу</span>
+        <span class="step-chip done" data-i18n="step_2">2. Рәсімдеу</span>
         <span aria-hidden="true">→</span>
-        <span class="step-chip active">3. Растау</span>
+        <span class="step-chip active" data-i18n="step_3">3. Растау</span>
       </div>
       <div class="ai-panel confirm-banner">
         <div class="form-symbol" aria-hidden="true">✓</div>
         <div>
-          <h1 id="confirm-title" class="detail-title">Бронь сәтті рәсімделді!</h1>
-          <p class="panel-help">Төмендегі тапсырыс кодын дүкенде көрсетіңіз.</p>
+          <h1 id="confirm-title" class="detail-title" data-i18n="confirm_title">Тапсырысыңыз сәтті рәсімделді!</h1>
+          <p id="confirm-subtitle" class="panel-help"></p>
+          <p id="confirm-grand-total" class="savings-text"></p>
         </div>
       </div>
-      <article class="surface confirm-card">
-        <div class="confirm-qr-col">
-          <div id="confirm-qr" class="confirm-qr" aria-hidden="true"></div>
-          <strong id="confirm-code" class="pickup-code"></strong>
-          <span id="confirm-status" class="seller-order-status" data-status="reserved">Брондалған</span>
-        </div>
-        <div class="stack">
-          <h2 id="confirm-store"></h2>
-          <p id="confirm-address"></p>
-          <p class="panel-help">Төлем тәсілі: Алып кету / жеткізу кезінде төлеу</p>
-          <ul id="confirm-items" class="seller-order-items" role="list"></ul>
-          <p id="confirm-total" class="product-price"></p>
-          <p id="confirm-savings" class="savings-text" hidden></p>
-          <div class="store-details">
-            <strong>Тапсырысты алу қадамдары</strong>
-            <p>1. Сатушы тапсырысты растағанын күтіңіз.</p>
-            <p>2. Көрсетілген мекенжайға барып, тапсырыс кодын көрсетіңіз.</p>
-            <p>3. Өнімді алып, орнында төлеңіз.</p>
-          </div>
-          <div>
-            <button class="button button-primary" type="button" data-view="catalog">Каталогқа оралу</button>
-          </div>
-        </div>
-      </article>
+      <div id="confirm-errors" class="feedback" data-tone="error" hidden></div>
+      <div id="confirm-orders-list" class="stack" style="margin-top:16px"></div>
+      <div class="card-actions" style="margin-top:20px">
+        <button class="button button-primary" type="button" data-view="buyer" data-i18n="confirm_to_orders">Менің тапсырыстарым</button>
+        <button class="button button-outline" type="button" data-view="catalog" data-i18n="confirm_to_catalog">Каталогқа оралу</button>
+      </div>
     </section>
 
-    <section id="seller-view" class="seller-view" aria-labelledby="seller-title" hidden>
+    <!-- ==================== BUYER PORTAL VIEW ==================== -->
+    <section id="buyer-view" class="seller-view" aria-labelledby="buyer-title" hidden>
       <div class="seller-heading">
-        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> Каталогқа оралу</a>
-        <h1 id="seller-title">Сатушы кабинеті</h1>
-        <p>Өнім партияларын жариялап, дүкеніңізге түскен тапсырыстарды растаңыз.</p>
+        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> <span data-i18n="detail_back">Каталогқа оралу</span></a>
+        <h1 id="buyer-title" data-i18n="buyer_title">Сатып алушы кабинеті</h1>
+        <p data-i18n="buyer_subtitle"></p>
       </div>
-      <div id="seller-gate" class="surface gate" hidden>
-        <div class="form-symbol" aria-hidden="true">↗</div>
-        <h2>Сатушы аккаунты</h2>
-        <p id="seller-gate-message">Өнім жариялау үшін сатушы ретінде кіріңіз.</p>
-        <div class="gate-actions">
-          <button class="button button-primary" type="button" data-auth="login">Кіру</button>
-          <button class="button button-outline" type="button" data-auth="register" data-auth-role="seller">Сатушы болып тіркелу</button>
-        </div>
+
+      <div class="portal-tabs" role="tablist">
+        <button type="button" role="tab" class="portal-tab active" data-buyer-tab="orders" aria-selected="true" data-i18n="buyer_tab_orders">Менің тапсырыстарым</button>
+        <button type="button" role="tab" class="portal-tab" data-buyer-tab="favorites" aria-selected="false" data-i18n="buyer_tab_favorites">Таңдаулылар</button>
+        <button type="button" role="tab" class="portal-tab" data-buyer-tab="profile" aria-selected="false" data-i18n="buyer_tab_profile">Профиль</button>
       </div>
-      <div id="seller-workspace" class="seller-workspace" hidden>
-        <section class="surface store-panel" aria-labelledby="store-heading">
-          <p class="form-step">01 / Дүкен</p>
-          <h2 id="store-heading">Сіздің дүкен</h2>
-          <p id="seller-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
-          <div id="store-details" class="store-details" hidden>
-            <div class="form-symbol" aria-hidden="true">⌂</div>
-            <strong id="store-title"></strong>
-            <p id="store-location"></p>
+
+      <!-- BUYER ORDERS PANE -->
+      <div id="buyer-pane-orders" class="surface stack">
+        <div class="seller-orders-header">
+          <div id="buyer-orders-filters" class="venue-pills">
+            <button type="button" class="venue-pill active" data-order-filter="all" data-i18n="filter_all_venues">Барлығы</button>
+            <button type="button" class="venue-pill" data-order-filter="reserved" data-i18n="status_reserved">Брондалған</button>
+            <button type="button" class="venue-pill" data-order-filter="accepted" data-i18n="status_accepted">Қабылданған</button>
+            <button type="button" class="venue-pill" data-order-filter="ready" data-i18n="status_ready">Дайын</button>
+            <button type="button" class="venue-pill" data-order-filter="completed" data-i18n="status_completed">Аяқталған</button>
+            <button type="button" class="venue-pill" data-order-filter="closed" data-i18n="status_cancelled">Бас тартылған</button>
           </div>
-          <form id="store-form" class="stack" hidden>
-            <label>Дүкен атауы<input name="name" required maxlength="160" placeholder="Мысалы, Күнде нан"></label>
-            <label>Қала<input name="city" required maxlength="120" placeholder="Мысалы, Қызылорда"></label>
-            <label>Мекенжай<input name="address" required maxlength="500" placeholder="Көше, үй нөмірі"></label>
-            <button type="submit" class="button button-primary stretch">Дүкенді сақтау <span aria-hidden="true">↗</span></button>
+          <button id="buyer-orders-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+        </div>
+        <p id="buyer-orders-feedback" class="feedback" role="status" hidden></p>
+        <p id="buyer-orders-state" class="seller-orders-state" role="status" hidden></p>
+        <div id="buyer-orders-list" class="stack"></div>
+      </div>
+
+      <!-- BUYER FAVORITES PANE -->
+      <div id="buyer-pane-favorites" class="surface stack" hidden>
+        <div class="seller-orders-header">
+          <h2 data-i18n="buyer_tab_favorites">Таңдаулылар</h2>
+          <button id="buyer-favs-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+        </div>
+        <p id="buyer-favs-state" class="seller-orders-state" role="status" hidden></p>
+        <div id="buyer-favs-list" class="catalog-list"></div>
+      </div>
+
+      <!-- BUYER PROFILE PANE -->
+      <div id="buyer-pane-profile" class="profile-grid" hidden>
+        <section class="surface stack">
+          <h2 data-i18n="buyer_profile_heading">Жеке деректер</h2>
+          <p id="buyer-profile-feedback" class="feedback" role="status" hidden></p>
+          <form id="buyer-profile-form" class="stack">
+            <label><span data-i18n="buyer_profile_name">Аты-жөні</span>
+              <input name="full_name" type="text" maxlength="160">
+            </label>
+            <label><span data-i18n="buyer_profile_phone">Телефон</span>
+              <input name="phone" type="tel" maxlength="32" placeholder="+7 777 123 45 67">
+            </label>
+            <label><span data-i18n="buyer_profile_address">Әдепкі жеткізу мекенжайы</span>
+              <input name="default_delivery_address" type="text" maxlength="500">
+            </label>
+            <button type="submit" class="button button-primary" data-i18n="buyer_profile_save">Профильді сақтау</button>
           </form>
         </section>
-        <section class="surface batch-panel" aria-labelledby="batch-heading">
-          <p class="form-step">02 / Партия</p>
-          <h2 id="batch-heading">Жаңа партия</h2>
-          <p id="batch-placeholder" class="panel-help">Партия жариялау үшін алдымен дүкеніңізді қосыңыз.</p>
-          <form id="batch-form" class="stack" hidden>
+
+        <section class="surface stack">
+          <h2 data-i18n="buyer_pw_heading">Құпиясөзді өзгерту</h2>
+          <p id="buyer-password-feedback" class="feedback" role="status" hidden></p>
+          <form id="buyer-password-form" class="stack">
+            <label><span data-i18n="buyer_pw_current">Ағымдағы құпиясөз</span>
+              <input name="current_password" type="password" required autocomplete="current-password">
+            </label>
+            <label><span data-i18n="buyer_pw_new">Жаңа құпиясөз</span>
+              <input name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+            </label>
+            <label><span data-i18n="buyer_pw_confirm">Жаңа құпиясөзді растаңыз</span>
+              <input name="confirm_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+            </label>
+            <button type="submit" class="button button-outline" data-i18n="buyer_pw_save">Құпиясөзді жаңарту</button>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== SELLER PORTAL VIEW ==================== -->
+    <section id="seller-view" class="seller-view" aria-labelledby="seller-title" hidden>
+      <div class="seller-heading">
+        <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> <span data-i18n="detail_back">Каталогқа оралу</span></a>
+        <h1 id="seller-title" data-i18n="seller_title">Сатушы кабинеті</h1>
+        <p data-i18n="seller_subtitle"></p>
+      </div>
+
+      <div id="seller-gate" class="surface gate" hidden>
+        <div class="form-symbol" aria-hidden="true">↗</div>
+        <h2 data-i18n="seller_gate_title">Сатушы аккаунты қажет</h2>
+        <p id="seller-gate-message" data-i18n="seller_gate_guest"></p>
+        <div class="gate-actions">
+          <button class="button button-primary" type="button" data-auth="login" data-i18n="nav_sign_in">Кіру</button>
+          <button class="button button-outline" type="button" data-auth="register" data-auth-role="seller" data-i18n="seller_register_btn">Сатушы болып тіркелу</button>
+        </div>
+      </div>
+
+      <div id="seller-workspace" class="seller-workspace" hidden>
+        <!-- 01 STORE PROFILE -->
+        <section class="surface store-panel" aria-labelledby="store-heading">
+          <p class="form-step" data-i18n="seller_store_step">01 / Мекеме профилі</p>
+          <h2 id="store-heading" data-i18n="seller_store_heading">Сіздің мекеме</h2>
+          <p id="seller-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+
+          <div id="store-details" class="store-details" hidden>
+            <div class="seller-orders-header" style="margin-bottom:6px">
+              <div class="order-badges">
+                <span id="store-type-badge" class="venue-pill-sm"></span>
+                <span id="store-status-badge" class="status-pill"></span>
+              </div>
+              <button id="store-edit-btn" class="button button-outline button-small" type="button" data-i18n="seller_store_edit">Өзгерту</button>
+            </div>
+            <strong id="store-title"></strong>
+            <p id="store-location"></p>
+            <p id="store-extra" hidden></p>
+          </div>
+
+          <form id="store-form" class="stack" hidden>
+            <label><span data-i18n="seller_store_name">Мекеме атауы</span>
+              <input name="name" required maxlength="160">
+            </label>
+            <label><span data-i18n="seller_store_type">Мекеме түрі</span>
+              <select name="store_type">
+                <option value="restaurant" data-i18n="venue_restaurant">Мейрамхана</option>
+                <option value="cafe" data-i18n="venue_cafe">Кафе</option>
+                <option value="bakery" data-i18n="venue_bakery">Наубайхана</option>
+                <option value="pastry" data-i18n="venue_pastry">Кондитерлік</option>
+                <option value="supermarket" data-i18n="venue_supermarket">Супермаркет</option>
+                <option value="grocery" data-i18n="venue_grocery">Дүкен</option>
+              </select>
+            </label>
             <div class="fields two">
-              <label>Өнім атауы<input name="product_name" required maxlength="180" placeholder="Мысалы, ашытқылы нан"></label>
-              <label>Өлшем бірлігі
-                <select name="unit">
-                  <option value="piece">Дана</option>
-                  <option value="kg">Килограмм</option>
-                  <option value="portion">Порция</option>
-                </select>
+              <label><span data-i18n="seller_store_city">Қала</span>
+                <input name="city" required maxlength="120">
+              </label>
+              <label><span data-i18n="seller_store_phone">Телефон</span>
+                <input name="phone" maxlength="32" placeholder="+7 777 ...">
               </label>
             </div>
-            <label>Өнім туралы <span class="optional">міндетті емес</span>
-              <textarea name="description" rows="2" maxlength="2000" placeholder="Құрамы, салмағы немесе басқа мәлімет"></textarea>
+            <label><span data-i18n="seller_store_address">Мекенжай</span>
+              <input name="address" required maxlength="500">
+            </label>
+            <label><span data-i18n="seller_store_hours">Жұмыс уақыты</span>
+              <input name="working_hours" maxlength="120" placeholder="09:00–22:00">
+            </label>
+            <label><span data-i18n="seller_store_desc">Сипаттама</span>
+              <textarea name="description" rows="2" maxlength="2000"></textarea>
+            </label>
+            <label id="store-active-row" class="checkbox-row" hidden>
+              <input type="checkbox" name="is_active" checked>
+              <span data-i18n="seller_store_active">Мекеме белсенді</span>
+            </label>
+            <div class="publish-actions">
+              <button type="submit" class="button button-primary" data-i18n="seller_store_save">Мекемені сақтау</button>
+              <button id="store-cancel-edit" type="button" class="button button-text" data-i18n="seller_store_cancel_edit" hidden>Болдырмау</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 02 PUBLISH BATCH -->
+        <section class="surface batch-panel" aria-labelledby="batch-heading">
+          <p class="form-step" data-i18n="seller_batch_step">02 / Жаңа партия</p>
+          <h2 id="batch-heading" data-i18n="seller_batch_heading">Партия жариялау</h2>
+          <p id="batch-placeholder" class="panel-help" data-i18n="seller_batch_need_store"></p>
+
+          <form id="batch-form" class="stack" hidden>
+            <div class="fields two">
+              <label><span data-i18n="seller_batch_name">Өнім атауы</span>
+                <input name="product_name" required maxlength="180">
+              </label>
+              <label><span data-i18n="seller_batch_category">Санат</span>
+                <select id="batch-category" name="category_slug"></select>
+              </label>
+            </div>
+            <div class="fields two">
+              <label><span data-i18n="seller_batch_unit">Өлшем бірлігі</span>
+                <select name="unit">
+                  <option value="portion" data-i18n="unit_portion">Порция</option>
+                  <option value="piece" data-i18n="unit_piece">Дана</option>
+                  <option value="kg" data-i18n="unit_kg">Килограмм</option>
+                </select>
+              </label>
+              <label><span data-i18n="seller_batch_expires">Жарамдылық мерзімі</span>
+                <input name="expires_at" type="datetime-local" required>
+              </label>
+            </div>
+            <label><span data-i18n="seller_batch_desc">Сипаттама</span>
+              <textarea name="description" rows="2" maxlength="2000"></textarea>
             </label>
             <div class="fields three">
-              <label>Саны<input name="quantity" type="number" required min="0.001" step="0.001" max="999999999.999" placeholder="3"></label>
-              <label>Бастапқы баға, ₸<input name="regular_price" type="number" required min="0" max="9999999999.99" step="0.01" placeholder="1000"></label>
-              <label>Жеңілдік бағасы, ₸<input name="discount_price" type="number" required min="0" max="9999999999.99" step="0.01" placeholder="700"></label>
+              <label><span data-i18n="seller_batch_qty">Саны</span>
+                <input name="quantity" type="number" required min="0.001" step="0.001" placeholder="5">
+              </label>
+              <label><span data-i18n="seller_batch_reg_price">Бастапқы баға, ₸</span>
+                <input name="regular_price" type="number" required min="0" step="10" placeholder="2500">
+              </label>
+              <label><span data-i18n="seller_batch_disc_price">Жеңілдік бағасы, ₸</span>
+                <input name="discount_price" type="number" required min="0" step="10" placeholder="1400">
+              </label>
             </div>
-            <label>Жарамдылық мерзімі<input name="expires_at" type="datetime-local" required></label>
+            <div class="upload-box">
+              <label><span data-i18n="seller_batch_photo">Өнім фотосы (JPEG/PNG/WebP ≤ 5MB)</span>
+                <input id="batch-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
+              </label>
+              <p id="batch-upload-status" class="feedback" role="status" hidden></p>
+              <label><span data-i18n="seller_batch_photo_url">Немесе фото сілтемесі</span>
+                <input id="batch-image-url" name="image_url" type="text" maxlength="1000" placeholder="/static/catalog/plov_kazakh.jpg">
+              </label>
+              <div id="batch-photo-preview" class="upload-preview" hidden></div>
+            </div>
             <div class="publish-actions">
-              <button type="submit" class="button button-primary" disabled>Партияны жариялау <span aria-hidden="true">↗</span></button>
-              <button id="published-link" type="button" class="button button-text" hidden>Каталогта көру <span aria-hidden="true">→</span></button>
+              <button type="submit" class="button button-primary" disabled data-i18n="seller_batch_publish">Партияны жариялау</button>
+              <button id="published-link" type="button" class="button button-text" data-i18n="seller_batch_view_catalog" hidden>Каталогта көру →</button>
             </div>
           </form>
           <p id="publish-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
         </section>
+
+        <!-- SELLER AI PRICING INSIGHTS -->
+        <section id="seller-ai-panel" class="ai-panel seller-orders-panel" aria-labelledby="seller-ai-heading">
+          <div class="seller-orders-header">
+            <div>
+              <p class="form-step" data-i18n="seller_ai_step">AI / Сатушы кеңесшісі</p>
+              <h2 id="seller-ai-heading" data-i18n="seller_ai_heading">AI баға және сұраныс талдауы</h2>
+              <p id="seller-ai-summary" class="section-subtitle"></p>
+            </div>
+            <button id="seller-ai-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+          </div>
+          <p id="seller-ai-feedback" class="feedback" role="status" hidden></p>
+          <div id="seller-ai-list" class="insights-grid"></div>
+        </section>
+
+        <!-- 03 SELLER PUBLISHED BATCHES -->
+        <section class="surface seller-orders-panel" aria-labelledby="seller-batches-heading">
+          <div class="seller-orders-header">
+            <div>
+              <p class="form-step" data-i18n="seller_batches_step">03 / Менің партияларым</p>
+              <h2 id="seller-batches-heading" data-i18n="seller_batches_heading">Жарияланған партиялар</h2>
+            </div>
+            <button id="seller-batches-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+          </div>
+          <p id="seller-batches-feedback" class="feedback" role="status" hidden></p>
+          <p id="seller-batches-state" class="seller-orders-state" role="status" hidden></p>
+          <div id="seller-batches-list" class="seller-batches-grid"></div>
+        </section>
+
+        <!-- 04 SELLER ORDERS -->
         <section class="surface seller-orders-panel" aria-labelledby="seller-orders-title">
           <div class="seller-orders-header">
-            <h2 id="seller-orders-title">Тапсырыстар</h2>
-            <button id="seller-orders-refresh" class="button button-outline button-small" type="button">Жаңарту</button>
+            <div>
+              <p class="form-step" data-i18n="seller_orders_step">04 / Тапсырыстар</p>
+              <h2 id="seller-orders-title" data-i18n="seller_orders_heading">Мекеме тапсырыстары</h2>
+            </div>
+            <button id="seller-orders-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+          </div>
+          <div id="seller-orders-filters" class="venue-pills" style="margin-bottom:14px">
+            <button type="button" class="venue-pill active" data-seller-order-status="" data-i18n="filter_all_venues">Барлығы</button>
+            <button type="button" class="venue-pill" data-seller-order-status="reserved" data-i18n="status_reserved">Брондалған</button>
+            <button type="button" class="venue-pill" data-seller-order-status="accepted" data-i18n="status_accepted">Қабылданған</button>
+            <button type="button" class="venue-pill" data-seller-order-status="ready" data-i18n="status_ready">Дайын</button>
+            <button type="button" class="venue-pill" data-seller-order-status="completed" data-i18n="status_completed">Аяқталған</button>
+            <button type="button" class="venue-pill" data-seller-order-status="rejected" data-i18n="status_rejected">Қабылданбаған</button>
+            <button type="button" class="venue-pill" data-seller-order-status="cancelled" data-i18n="status_cancelled">Бас тартылған</button>
           </div>
           <p id="seller-orders-state" class="seller-orders-state" role="status" hidden></p>
           <p id="seller-orders-action-feedback" class="feedback" role="status" tabindex="-1" hidden></p>
           <ul id="seller-orders-list" class="seller-orders-list" role="list"></ul>
-          <button id="seller-orders-more" class="button button-outline button-small seller-orders-more" type="button" hidden>Тағы көрсету</button>
+          <button id="seller-orders-more" class="button button-outline button-small seller-orders-more" type="button" data-i18n="catalog_more" hidden>Тағы көрсету</button>
         </section>
       </div>
     </section>
+
+    <!-- ==================== ADMIN PANEL VIEW ==================== -->
+    <section id="admin-view" class="seller-view" aria-labelledby="admin-title" hidden>
+      <div class="seller-heading">
+        <div class="seller-orders-header">
+          <div>
+            <a class="back-link" href="#catalog" data-view="catalog"><span aria-hidden="true">←</span> <span data-i18n="detail_back">Каталогқа оралу</span></a>
+            <h1 id="admin-title" data-i18n="admin_title">Әкімші панелі</h1>
+            <p data-i18n="admin_subtitle"></p>
+          </div>
+          <button id="admin-refresh" class="button button-outline button-small" type="button" data-i18n="ai_section_refresh">Жаңарту</button>
+        </div>
+      </div>
+
+      <p id="admin-feedback" class="feedback" role="status" hidden></p>
+      <div id="admin-kpi-grid" class="kpi-grid"></div>
+      <div id="admin-breakdown"></div>
+
+      <div class="portal-tabs" role="tablist" style="margin-top:20px">
+        <button type="button" role="tab" class="portal-tab active" data-admin-tab="users" aria-selected="true" data-i18n="admin_tab_users">Пайдаланушылар</button>
+        <button type="button" role="tab" class="portal-tab" data-admin-tab="stores" aria-selected="false" data-i18n="admin_tab_stores">Мекемелер</button>
+        <button type="button" role="tab" class="portal-tab" data-admin-tab="batches" aria-selected="false" data-i18n="admin_tab_batches">Партиялар</button>
+        <button type="button" role="tab" class="portal-tab" data-admin-tab="orders" aria-selected="false" data-i18n="admin_tab_orders">Тапсырыстар</button>
+      </div>
+      <section class="surface">
+        <div id="admin-table-container"></div>
+      </section>
+    </section>
   </main>
+
+  <!-- STICKY WSM COMPARE BAR -->
+  <aside id="wsm-compare-bar" class="compare-bar" aria-label="WSM Compare" hidden>
+    <div class="wrap compare-bar-inner">
+      <div class="compare-bar-left">
+        <strong id="wsm-bar-count"></strong>
+        <div id="wsm-bar-pills" class="compare-pills"></div>
+      </div>
+      <div class="compare-bar-actions">
+        <button id="wsm-bar-open" class="button button-primary button-small" type="button"></button>
+        <button id="wsm-bar-clear" class="button button-text button-small" type="button"></button>
+      </div>
+    </div>
+  </aside>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <a class="brand brand-footer" href="#catalog" data-view="catalog" aria-label="ObalAi басты беті">
-        <img src="favicon.svg" width="30" height="30" alt="">
+      <a class="brand brand-footer" href="#catalog" data-view="catalog" aria-label="ObalAi">
+        <img src="favicon.svg" width="28" height="28" alt="">
         <span>Obal<span class="brand-ai">Ai</span></span>
       </a>
-      <p>Азық-түлік ысырабын азайтуға арналған университеттік жоба.</p>
+      <p data-i18n="footer_text">ObalAi — азық-түлік ысырабын азайтуға арналған ақылды маркетплейс.</p>
     </div>
   </footer>
 
-  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title">
+  <!-- ==================== AUTH DIALOG ==================== -->
+  <dialog id="auth-dialog" class="modal-dialog auth-dialog" closedby="any" aria-labelledby="auth-title">
     <div class="auth-top">
-      <img src="favicon.svg" width="40" height="40" alt="">
-      <button class="icon-button" type="button" data-auth-close aria-label="Жабу">×</button>
+      <img src="favicon.svg" width="38" height="38" alt="">
+      <button class="icon-button" type="button" data-auth-close data-i18n-aria="close_aria" aria-label="Жабу">×</button>
     </div>
-    <h2 id="auth-title">Жүйеге кіру</h2>
+    <h2 id="auth-title" data-i18n="auth_login_title">Жүйеге кіру</h2>
     <p id="auth-context" class="feedback" role="status" hidden></p>
     <form id="auth-form" class="stack">
-      <label>Электрондық пошта
+      <div id="auth-register-fields" class="stack" hidden>
+        <label><span data-i18n="auth_full_name">Аты-жөні</span>
+          <input type="text" name="full_name" autocomplete="name" maxlength="160">
+        </label>
+        <label><span data-i18n="auth_phone">Телефон</span>
+          <input type="tel" name="phone" autocomplete="tel" maxlength="32" placeholder="+7 777 123 45 67">
+        </label>
+      </div>
+      <label><span data-i18n="auth_email">Электрондық пошта</span>
         <input type="email" name="email" autocomplete="username" placeholder="email@example.com" required autofocus>
       </label>
-      <label>Құпиясөз
+      <label><span data-i18n="auth_password">Құпиясөз</span>
         <input type="password" name="password" autocomplete="current-password" required maxlength="128">
       </label>
+      <label id="auth-confirm-wrap" hidden><span data-i18n="auth_confirm_password">Құпиясөзді растаңыз</span>
+        <input type="password" name="confirm_password" autocomplete="new-password" maxlength="128">
+      </label>
+
       <fieldset id="auth-role" hidden>
-        <legend>Аккаунт түрі</legend>
+        <legend data-i18n="auth_role_legend">Аккаунт түрі</legend>
         <div class="role-options">
-          <label><input type="radio" name="role" value="buyer" checked> Сатып алушы</label>
-          <label><input type="radio" name="role" value="seller"> Сатушы</label>
+          <label><input type="radio" name="role" value="buyer" checked> <span data-i18n="role_buyer">Сатып алушы</span></label>
+          <label><input type="radio" name="role" value="seller"> <span data-i18n="role_seller">Сатушы</span></label>
         </div>
       </fieldset>
+
+      <!-- INLINE OPTIONAL SELLER STORE FIELDS -->
+      <fieldset id="auth-seller-store" class="inline-store-box stack" hidden>
+        <legend data-i18n="auth_seller_store_legend">Мекеме туралы (міндетті емес)</legend>
+        <label><span data-i18n="seller_store_type">Мекеме түрі</span>
+          <select name="store_type">
+            <option value="restaurant" data-i18n="venue_restaurant">Мейрамхана</option>
+            <option value="cafe" data-i18n="venue_cafe">Кафе</option>
+            <option value="bakery" data-i18n="venue_bakery">Наубайхана</option>
+            <option value="pastry" data-i18n="venue_pastry">Кондитерлік</option>
+            <option value="supermarket" data-i18n="venue_supermarket">Супермаркет</option>
+            <option value="grocery" data-i18n="venue_grocery">Дүкен</option>
+          </select>
+        </label>
+        <label><span data-i18n="seller_store_name">Мекеме атауы</span>
+          <input type="text" name="store_name" maxlength="160">
+        </label>
+        <div class="fields two">
+          <label><span data-i18n="seller_store_city">Қала</span>
+            <input type="text" name="store_city" maxlength="120" placeholder="Алматы">
+          </label>
+          <label><span data-i18n="seller_store_address">Мекенжай</span>
+            <input type="text" name="store_address" maxlength="500">
+          </label>
+        </div>
+      </fieldset>
+
       <p id="auth-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
-      <button id="auth-submit" class="button button-primary stretch" type="submit">Кіру</button>
+      <button id="auth-submit" class="button button-primary stretch" type="submit" data-i18n="auth_login_btn">Кіру</button>
     </form>
-    <button id="auth-toggle" class="button button-text auth-toggle" type="button">Аккаунт ашу</button>
+    <button id="auth-toggle" class="button button-text auth-toggle" type="button" data-i18n="auth_switch_to_register">Аккаунт ашу</button>
   </dialog>
 
-  <dialog id="booking-dialog" class="auth-dialog booking-dialog" aria-labelledby="booking-title" aria-describedby="booking-product">
+  <!-- ==================== INTERACTIVE AI ASSISTANT DIALOG ==================== -->
+  <dialog id="ai-assistant-dialog" class="modal-dialog modal-wide" closedby="any" aria-labelledby="ai-modal-title">
     <div class="auth-top">
-      <span class="form-symbol" aria-hidden="true">✓</span>
-      <button id="booking-close" class="icon-button" type="button" aria-label="Жабу">×</button>
+      <div class="modal-badge-row">
+        <span class="ai-badge">✦ OBALAI AI</span>
+      </div>
+      <button id="ai-assistant-close" class="icon-button" type="button" data-i18n-aria="close_aria" aria-label="Жабу">×</button>
     </div>
-    <h2 id="booking-title">Өнімді брондау</h2>
-    <p id="booking-product" class="booking-product"></p>
-    <p id="booking-available" class="panel-help booking-available"></p>
-    <form id="booking-form" class="stack">
-      <label>Саны
-        <input type="number" name="quantity" min="0.001" step="0.001" required autofocus>
-      </label>
-      <p id="booking-feedback" class="feedback" role="status" hidden></p>
-      <button id="booking-submit" class="button button-primary stretch" type="submit">Брондау</button>
-      <div id="booking-auth-actions" class="booking-auth-actions" hidden>
-        <button id="booking-auth-login" class="button button-primary stretch" type="button">Кіру</button>
-        <button id="booking-auth-register" class="button button-outline stretch" type="button">Сатып алушы болып тіркелу</button>
+    <h2 id="ai-modal-title" data-i18n="ai_modal_title">ObalAi AI көмекшісі</h2>
+    <p class="panel-help" data-i18n="ai_modal_subtitle" style="margin-bottom:14px"></p>
+
+    <div id="ai-quick-prompts" class="prompt-chips"></div>
+
+    <form id="ai-assistant-form" class="stack" style="margin-top:12px">
+      <div class="assistant-input-row">
+        <input id="ai-assistant-query" type="text" required maxlength="400" data-i18n-placeholder="ai_modal_query_placeholder" placeholder="Мысалы: Мейрамханадан 2500 ₸ дейін кешкі ас жинап бер…">
+        <button id="ai-assistant-submit" class="button button-primary" type="submit" data-i18n="ai_modal_send">Сұрау</button>
+      </div>
+      <div class="assistant-filters">
+        <input id="ai-assistant-budget" type="number" min="200" step="100" data-i18n-placeholder="ai_modal_budget_placeholder" placeholder="Бюджет, ₸">
+        <select id="ai-assistant-venue" aria-label="Venue type">
+          <option value="" data-i18n="ai_modal_venue_any">Кез келген мекеме</option>
+          <option value="restaurant" data-i18n="venue_restaurant">Мейрамхана</option>
+          <option value="cafe" data-i18n="venue_cafe">Кафе</option>
+          <option value="bakery" data-i18n="venue_bakery">Наубайхана</option>
+          <option value="pastry" data-i18n="venue_pastry">Кондитерлік</option>
+          <option value="supermarket" data-i18n="venue_supermarket">Супермаркет</option>
+          <option value="grocery" data-i18n="venue_grocery">Дүкен</option>
+        </select>
       </div>
     </form>
+
+    <p id="ai-assistant-state" class="feedback" role="status" style="margin-top:12px" hidden></p>
+
+    <div id="ai-assistant-result" class="stack" style="margin-top:14px" hidden>
+      <div id="ai-assistant-answer" class="assistant-answer-box"></div>
+      <div id="ai-assistant-stats" class="ai-stats-row"></div>
+      <div id="ai-assistant-picks" class="stack"></div>
+      <div id="ai-bundle-actions" class="card-actions" hidden>
+        <button id="ai-add-bundle" class="button button-outline" type="button"></button>
+        <button id="ai-add-bundle-go" class="button button-primary" type="button"></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== WSM COMPARISON DIALOG ==================== -->
+  <dialog id="wsm-dialog" class="modal-dialog modal-wide" closedby="any" aria-labelledby="wsm-modal-title">
+    <div class="auth-top">
+      <span class="ai-badge">WSM · MULTI-CRITERIA</span>
+      <button id="wsm-close" class="icon-button" type="button" data-i18n-aria="close_aria" aria-label="Жабу">×</button>
+    </div>
+    <h2 id="wsm-modal-title" data-i18n="wsm_modal_title">WSM ақылды салыстыру</h2>
+    <p class="panel-help" data-i18n="wsm_modal_subtitle" style="margin-bottom:14px"></p>
+
+    <form id="wsm-weights-form" class="wsm-weights-form">
+      <label><span data-i18n="wsm_weight_discount">Жеңілдік (%)</span>
+        <input id="wsm-w-discount" type="number" min="0" max="100" value="45">
+      </label>
+      <label><span data-i18n="wsm_weight_freshness">Балғындық (%)</span>
+        <input id="wsm-w-freshness" type="number" min="0" max="100" value="35">
+      </label>
+      <label><span data-i18n="wsm_weight_price">Тиімді баға (%)</span>
+        <input id="wsm-w-price" type="number" min="0" max="100" value="20">
+      </label>
+      <button type="submit" class="button button-primary button-small" data-i18n="wsm_recalc">Қайта есептеу</button>
+    </form>
+
+    <p id="wsm-meta" class="panel-help" style="margin:10px 0"></p>
+    <p id="wsm-state" class="feedback" role="status" hidden></p>
+    <div id="wsm-results" class="stack"></div>
+  </dialog>
+
+  <!-- ==================== EDIT SELLER BATCH DIALOG ==================== -->
+  <dialog id="edit-batch-dialog" class="modal-dialog modal-wide" closedby="any" aria-labelledby="edit-batch-title">
+    <div class="auth-top">
+      <span class="form-step" style="margin:0">SELLER / BATCH</span>
+      <button id="edit-batch-close" class="icon-button" type="button" data-i18n-aria="close_aria" aria-label="Жабу">×</button>
+    </div>
+    <h2 id="edit-batch-title" data-i18n="seller_batch_edit_title">Партияны өңдеу</h2>
+    <p id="edit-batch-feedback" class="feedback" role="status" hidden></p>
+    <form id="edit-batch-form" class="stack">
+      <div class="fields two">
+        <label><span data-i18n="seller_batch_name">Өнім атауы</span>
+          <input name="name" required maxlength="180">
+        </label>
+        <label><span data-i18n="seller_batch_category">Санат</span>
+          <select id="edit-batch-category" name="category_slug"></select>
+        </label>
+      </div>
+      <div class="fields two">
+        <label><span data-i18n="seller_batch_unit">Өлшем бірлігі</span>
+          <select name="unit">
+            <option value="portion" data-i18n="unit_portion">Порция</option>
+            <option value="piece" data-i18n="unit_piece">Дана</option>
+            <option value="kg" data-i18n="unit_kg">Килограмм</option>
+          </select>
+        </label>
+        <label><span data-i18n="seller_batch_expires">Жарамдылық мерзімі</span>
+          <input name="expires_at" type="datetime-local" required>
+        </label>
+      </div>
+      <label><span data-i18n="seller_batch_desc">Сипаттама</span>
+        <textarea name="description" rows="2" maxlength="2000"></textarea>
+      </label>
+      <div class="fields three">
+        <label><span data-i18n="seller_batch_qty">Саны</span>
+          <input name="quantity_available" type="number" required min="0" step="0.001">
+        </label>
+        <label><span data-i18n="seller_batch_reg_price">Бастапқы баға, ₸</span>
+          <input name="regular_price" type="number" required min="0" step="10">
+        </label>
+        <label><span data-i18n="seller_batch_disc_price">Жеңілдік бағасы, ₸</span>
+          <input name="discount_price" type="number" required min="0" step="10">
+        </label>
+      </div>
+      <div class="upload-box">
+        <label><span data-i18n="seller_batch_photo">Өнім фотосы</span>
+          <input id="edit-batch-file" type="file" accept="image/jpeg,image/png,image/webp">
+        </label>
+        <p id="edit-batch-upload-status" class="feedback" role="status" hidden></p>
+        <label><span data-i18n="seller_batch_photo_url">Фото сілтемесі</span>
+          <input id="edit-batch-image-url" name="image_url" type="text" maxlength="1000">
+        </label>
+        <div id="edit-batch-preview" class="upload-preview" hidden></div>
+      </div>
+      <button type="submit" class="button button-primary stretch" data-i18n="seller_batch_save_changes">Өзгерістерді сақтау</button>
+    </form>
+  </dialog>
+
+  <!-- ==================== CONFIRM ACTION DIALOG ==================== -->
+  <dialog id="confirm-action-dialog" class="modal-dialog confirm-dialog" closedby="any" aria-labelledby="confirm-action-title">
+    <div class="auth-top">
+      <span class="form-symbol" aria-hidden="true">!</span>
+      <button id="confirm-action-close" class="icon-button" type="button" data-i18n-aria="close_aria" aria-label="Жабу">×</button>
+    </div>
+    <h2 id="confirm-action-title" data-i18n="confirm_dialog_title">Әрекетті растаңыз</h2>
+    <p id="confirm-action-message" class="panel-help" style="margin-bottom:18px"></p>
+    <div class="card-actions" style="justify-content:end">
+      <button id="confirm-action-cancel" class="button button-outline" type="button" data-i18n="confirm_dialog_cancel">Болдырмау</button>
+      <button id="confirm-action-ok" class="button button-danger" type="button" data-i18n="confirm_dialog_ok">Растау</button>
+    </div>
   </dialog>
 </body>
 </html>

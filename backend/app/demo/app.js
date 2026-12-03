@@ -1,118 +1,108 @@
+import { createAdminPanel } from "./admin.js";
+import { createAiFeatures } from "./ai-features.js";
+import { createBuyerPortal } from "./buyer-portal.js";
 import { createCheckout } from "./checkout.js";
+import {
+  applyStaticTranslations,
+  createProductImage,
+  formatDate,
+  formatExpiryPill,
+  formatMoney,
+  formatQty,
+  getLang,
+  initConfirmDialog,
+  onLangChange,
+  roleLabel,
+  setLang,
+  setupDialogLightDismiss,
+  t,
+  translateError,
+  unitLabel,
+  venueTypeLabel,
+} from "./i18n.js";
 import { createSellerOrders } from "./seller-orders.js";
+import { createSellerPortal } from "./seller-portal.js";
 
 const byId = (id) => document.getElementById(id);
 
+// Views
 const catalogView = byId("catalog-view");
 const detailView = byId("detail-view");
 const checkoutView = byId("checkout-view");
 const confirmationView = byId("confirmation-view");
+const buyerView = byId("buyer-view");
 const sellerView = byId("seller-view");
+const adminView = byId("admin-view");
+
+// Header & session controls
+const navBuyerLink = byId("nav-buyer-link");
+const navAdminLink = byId("nav-admin-link");
 const sessionLabel = byId("session-label");
-const signIn = byId("sign-in");
-const signOut = byId("sign-out");
+const signInBtn = byId("sign-in");
+const signOutBtn = byId("sign-out");
+
+// Auth dialog
 const authDialog = byId("auth-dialog");
+const authTitle = byId("auth-title");
 const authContext = byId("auth-context");
 const authForm = byId("auth-form");
+const authRegisterFields = byId("auth-register-fields");
+const authConfirmWrap = byId("auth-confirm-wrap");
+const authRoleFieldset = byId("auth-role");
+const authSellerStore = byId("auth-seller-store");
 const authSubmit = byId("auth-submit");
 const authToggle = byId("auth-toggle");
 const authFeedback = byId("auth-feedback");
+
+// Catalog controls
 const catalogSearch = byId("catalog-search");
 const catalogFilters = byId("catalog-filters");
+const filterCategorySelect = byId("filter-category");
 const filtersReset = byId("filters-reset");
+const venuePills = byId("venue-pills");
 const catalogList = byId("catalog-list");
 const catalogState = byId("catalog-state");
 const catalogCount = byId("catalog-count");
 const catalogClear = byId("catalog-clear");
 const catalogMore = byId("catalog-more");
 const catalogBookingFeedback = byId("catalog-booking-feedback");
-const bookingDialog = byId("booking-dialog");
-const bookingForm = byId("booking-form");
-const bookingSubmit = byId("booking-submit");
-const bookingAuthActions = byId("booking-auth-actions");
-const bookingAuthLogin = byId("booking-auth-login");
-const bookingAuthRegister = byId("booking-auth-register");
-const bookingClose = byId("booking-close");
-const bookingFeedback = byId("booking-feedback");
-const bookingPending = byId("booking-pending");
-const bookingRetry = byId("booking-retry");
-const aiSection = byId("ai-recommendations");
-const aiMeta = byId("ai-meta");
-const aiState = byId("ai-state");
-const aiList = byId("ai-list");
-const aiRefresh = byId("ai-refresh");
-const sellerGate = byId("seller-gate");
-const sellerGateMessage = byId("seller-gate-message");
-const sellerWorkspace = byId("seller-workspace");
-const sellerFeedback = byId("seller-feedback");
-const storeForm = byId("store-form");
-const storeDetails = byId("store-details");
-const batchForm = byId("batch-form");
-const batchPlaceholder = byId("batch-placeholder");
-const publishFeedback = byId("publish-feedback");
-const publishedLink = byId("published-link");
 
-const roles = { buyer: "Сатып алушы", seller: "Сатушы", admin: "Әкімші" };
-const units = { piece: "дана", kg: "кг", portion: "порция" };
-const locales = ["kk-KZ", "ru-KZ"];
-const money = new Intl.NumberFormat(locales, {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-const quantity = new Intl.NumberFormat(locales, { maximumFractionDigits: 3 });
-const date = new Intl.DateTimeFormat(locales, {
-  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  hourCycle: "h23",
-});
-const tokenKey = "obalai.demo.token";
-const pageSize = 24;
-const bookingAttempts = new Map();
-const catalogBatches = new Map();
+const TOKEN_KEY = "obalai.demo.token";
+const PAGE_SIZE = 24;
 
 let token = readToken();
 let user = null;
-let view = "";
+let view = "catalog";
 let authMode = "login";
 let authBusy = false;
-let catalogRequest;
+let returnToCheckoutAfterAuth = false;
+let categories = [];
+let selectedVenueType = "";
 let catalogOffset = 0;
 let catalogQuery = "";
-let storeRequest = 0;
-let publishedBatch = null;
-let bookingDraft = null;
-let deferredBooking = null;
-let returnToCheckoutAfterAuth = false;
-let pendingBooking = null;
-let bookingBusy = false;
+let catalogRequest = null;
+let loadedBatches = [];
 
 function readToken() {
   try {
-    return sessionStorage.getItem(tokenKey);
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
-function saveSession(nextToken, nextUser) {
-  token = nextToken;
-  user = nextUser;
-  sellerOrders.reset();
+function persistToken(nextToken) {
   try {
-    if (token) sessionStorage.setItem(tokenKey, token);
-    else sessionStorage.removeItem(tokenKey);
+    if (nextToken) {
+      localStorage.setItem(TOKEN_KEY, nextToken);
+      sessionStorage.setItem(TOKEN_KEY, nextToken);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+    }
   } catch {
-    // Keep the current session usable when storage is unavailable.
+    // ignore storage failures
   }
-  storeRequest += 1;
-  storeForm.reset();
-  batchForm.reset();
-  publishedBatch = null;
-  publishedLink.hidden = true;
-  setFeedback(publishFeedback);
-  setFeedback(sellerFeedback);
-  closeBooking();
-  setFeedback(catalogBookingFeedback);
-  renderSession();
 }
 
 class ApiError extends Error {
@@ -137,409 +127,47 @@ async function api(path, { method = "GET", body, authorized = false, signal, ide
     signal,
   });
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
+    const err = await response.json().catch(() => ({}));
+    let detail = err.detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      detail = detail.map((d) => d.msg || "").filter(Boolean).join("; ");
+    }
     if (response.status === 401 && requestToken && requestToken === token) {
       saveSession(null, null);
-      if (view === "seller") refreshStore();
-      else if (view === "catalog") loadCatalog();
+      if (view === "seller" || view === "buyer" || view === "admin") navigate("catalog");
     }
-    throw new ApiError(response.status, error.detail);
+    throw new ApiError(response.status, detail);
+  }
+  return response.json();
+}
+
+async function uploadImage(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const headers = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch("/api/uploads/image", {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, err.detail);
   }
   return response.json();
 }
 
 function errorText(error) {
-  if (!(error instanceof ApiError)) return "Байланыс үзілді. Қайта көріңіз.";
-  switch (error.detail) {
-    case "Invalid email or password":
-      return "Email немесе құпиясөз қате.";
-    case "Email is already registered":
-      return "Бұл email тіркелген. Жүйеге кіріңіз.";
-    case "Seller already has a store":
-      return "Бұл аккаунтта дүкен бар.";
-    case "An active store is required":
-      return "Партия жариялау үшін белсенді дүкен қажет.";
-    case "Buyer role required":
-      return "Брондау үшін сатып алушы ретінде кіріңіз.";
-    case "Batch not found":
-    case "Batch is not available":
-      return "Бұл партия қазір қолжетімсіз.";
-    case "Not enough stock":
-      return "Қалған өнім саны жеткіліксіз.";
-    case "Order total is too large":
-      return "Бронь сомасы тым үлкен. Өнім санын азайтыңыз.";
-    case "All cart items must belong to the same store":
-      return "Бір тапсырысқа тек бір дүкеннің өнімдері кіреді. Басқа дүкеннен тапсырыс беру үшін себетті тазартыңыз.";
-    case "Idempotency key already used for a different reservation":
-      return "Алдыңғы сұрау басқа броньға тиесілі. Қайта бастаңыз.";
-    case "Invalid or expired token":
-    case "Bearer token required":
-      return "Сеанстың уақыты аяқталды. Қайта кіріңіз.";
-    default:
-      if (error.status === 403) return "Бұл әрекетке рұқсатыңыз жоқ.";
-      if (error.status === 422) return "Енгізілген деректерді тексеріңіз.";
-      return "Сұрау орындалмады. Қайта көріңіз.";
-  }
+  return translateError(error);
 }
 
 function setFeedback(element, message = "", tone = "") {
+  if (!element) return;
   element.textContent = message;
   element.hidden = !message;
   element.dataset.tone = tone;
-}
-
-function buttonBusy(button, busy) {
-  if (button) button.disabled = busy;
-}
-
-function field(form, name) {
-  return form.elements.namedItem(name);
-}
-
-function formValues(form) {
-  return Object.fromEntries(new FormData(form));
-}
-
-function renderSession() {
-  signIn.hidden = user !== null;
-  signOut.hidden = user === null;
-  sessionLabel.hidden = user === null;
-  sessionLabel.textContent = user ? `${roles[user.role] || user.email} · ${user.email}` : "";
-  pendingBooking = user?.role === "buyer" ? readBookingAttempt(user.id) : null;
-  bookingPending.hidden = !pendingBooking;
-  checkout?.syncAuthControls();
-  loadAiRecommendations();
-}
-
-async function loadAiRecommendations() {
-  if (!aiSection) return;
-  const isBuyer = user?.role === "buyer" && Boolean(token);
-  aiSection.hidden = !isBuyer;
-  aiList.replaceChildren();
-  if (!isBuyer) {
-    setFeedback(aiState);
-    aiMeta.textContent = "";
-    return;
-  }
-  setFeedback(aiState, "AI ұсыныстары есептелуде…");
-  try {
-    const data = await api("/api/ai/recommendations?limit=3", { authorized: true });
-    aiMeta.textContent = `Модель: ${data.model_version} · Нақты әрекеттер: ${data.current_interactions}/${data.required_interactions}`;
-    if (data.status !== "ok") {
-      setFeedback(aiState, data.reason || "Деректер жеткіліксіз (insufficient_data).");
-      return;
-    }
-    setFeedback(aiState);
-    aiList.append(...data.items.map((rec) => {
-      const batch = rec.batch;
-      const unit = units[batch.product.unit] || batch.product.unit;
-      const card = createElement("article", "ai-card");
-      const top = createElement("div", "ai-card-top");
-      top.append(createElement("span", "ai-badge", `AI · ${Number(rec.score).toFixed(2)}`));
-      card.append(
-        top,
-        createElement("h4", "", batch.product.name),
-        createElement("p", "product-meta", `${batch.store.name} · ${money.format(batch.discount_price)} ₸ · ${quantity.format(batch.quantity_available)} ${unit}`),
-        createElement("p", "ai-explanation", rec.explanation),
-      );
-      const book = createElement("button", "button button-primary button-small product-booking", "Брондау");
-      book.type = "button";
-      book.addEventListener("click", () => openBooking({
-        batchId: batch.batch_id,
-        name: batch.product.name,
-        unit: batch.product.unit,
-        available: batch.quantity_available,
-      }));
-      card.append(book);
-      return card;
-    }));
-  } catch (error) {
-    setFeedback(aiState, errorText(error), "error");
-  }
-}
-
-function setAuthMode(mode, role) {
-  authMode = mode === "register" ? "register" : "login";
-  const registering = authMode === "register";
-  byId("auth-title").textContent = registering ? "Аккаунт ашу" : "Кіру";
-  byId("auth-role").hidden = !registering;
-  authForm.querySelectorAll("[name=role]").forEach((input) => {
-    input.disabled = !registering;
-  });
-  if (role && field(authForm, "role")) field(authForm, "role").value = role;
-  const password = field(authForm, "password");
-  password.autocomplete = registering ? "new-password" : "current-password";
-  password.minLength = registering ? 8 : 1;
-  authSubmit.textContent = registering ? "Тіркелу" : "Кіру";
-  authToggle.textContent = registering ? "Аккаунтым бар" : "Аккаунт ашу";
-}
-
-function openAuth(mode, role = view === "seller" ? "seller" : "buyer", { context = "", preserveDeferred = false } = {}) {
-  if (authBusy) return;
-  if (!preserveDeferred) {
-    deferredBooking = null;
-    returnToCheckoutAfterAuth = false;
-  }
-  authForm.reset();
-  setAuthMode(mode, role);
-  setFeedback(authContext, context);
-  setFeedback(authFeedback);
-  if (!authDialog.open) authDialog.showModal();
-  field(authForm, "email").focus();
-}
-
-function closeAuth({ keepDeferred = false } = {}) {
-  if (authBusy) return;
-  if (!keepDeferred) {
-    deferredBooking = null;
-    returnToCheckoutAfterAuth = false;
-  }
-  authDialog.close();
-  authForm.reset();
-  setFeedback(authContext);
-  setFeedback(authFeedback);
-}
-
-async function resumeDeferredBooking(draft) {
-  if (!draft) return;
-  if (view !== "catalog") showView("catalog");
-  await loadCatalog();
-  if (!user || user.role !== "buyer") {
-    setFeedback(
-      catalogBookingFeedback,
-      "Сіз сатушы аккаунтымен кірдіңіз. Брондау тек сатып алушы аккаунтына қолжетімді.",
-      "error",
-    );
-    catalogBookingFeedback.focus();
-    return;
-  }
-  if (pendingBooking) {
-    setFeedback(catalogBookingFeedback, "Алдымен нәтижесі белгісіз алдыңғы броньды тексеріңіз.", "error");
-    bookingRetry.focus();
-    return;
-  }
-  let fresh = catalogBatches.get(draft.batchId);
-  if (!fresh) {
-    try {
-      const batches = await api("/api/catalog?limit=100&offset=0");
-      fresh = batches.find((item) => item.batch_id === draft.batchId) || null;
-    } catch {
-      fresh = null;
-    }
-  }
-  if (!fresh) {
-    setFeedback(catalogBookingFeedback, "Бұл партия қазір қолжетімсіз.", "error");
-    catalogBookingFeedback.focus();
-    return;
-  }
-  openBooking({
-    batchId: fresh.batch_id,
-    name: fresh.product.name,
-    unit: fresh.product.unit,
-    available: fresh.quantity_available,
-    quantity: draft.quantity,
-  });
-}
-
-async function submitAuth(event) {
-  event.preventDefault();
-  if (authBusy) return;
-  const { email, password, role } = formValues(authForm);
-  const credentials = { email: email.trim(), password };
-  const resumeDraft = deferredBooking;
-  const goCheckoutAfter = returnToCheckoutAfterAuth;
-  setFeedback(authFeedback);
-  authBusy = true;
-  buttonBusy(authSubmit, true);
-  buttonBusy(authToggle, true);
-  let signedIn = false;
-  let registered = false;
-  try {
-    if (authMode === "register") {
-      await api("/api/auth/register", {
-        method: "POST",
-        body: { ...credentials, role: role || "buyer" },
-      });
-      registered = true;
-    }
-    const result = await api("/api/auth/login", { method: "POST", body: credentials });
-    saveSession(result.access_token, result.user);
-    signedIn = true;
-  } catch (error) {
-    if (registered) setAuthMode("login");
-    setFeedback(authFeedback, errorText(error), "error");
-  } finally {
-    authBusy = false;
-    buttonBusy(authSubmit, false);
-    buttonBusy(authToggle, false);
-  }
-  if (signedIn) {
-    closeAuth();
-    if (goCheckoutAfter) {
-      navigate("checkout");
-    } else if (resumeDraft) {
-      await resumeDeferredBooking(resumeDraft);
-    } else if (view === "seller") {
-      refreshStore();
-    } else if (view === "checkout") {
-      checkout.renderCheckout();
-    } else if (view === "catalog") {
-      loadCatalog();
-    }
-  }
-}
-
-function readBookingAttempt(buyerId) {
-  if (bookingAttempts.has(buyerId)) return bookingAttempts.get(buyerId);
-  try {
-    return JSON.parse(sessionStorage.getItem(`obalai.demo.booking.${buyerId}`));
-  } catch {
-    return null;
-  }
-}
-
-function saveBookingAttempt(attempt) {
-  pendingBooking = attempt;
-  bookingPending.hidden = !attempt;
-  bookingAttempts.set(user.id, attempt);
-  try {
-    const key = `obalai.demo.booking.${user.id}`;
-    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
-    else sessionStorage.removeItem(key);
-  } catch {
-    // The current tab can still retry while storage is unavailable.
-  }
-}
-
-function openBooking(draft) {
-  if (bookingBusy) return;
-  const isBuyer = user?.role === "buyer" && Boolean(token);
-  const isGuest = !user;
-  if (!isBuyer && !isGuest) return;
-  if (isBuyer && pendingBooking && draft && pendingBooking.batchId !== draft.batchId) {
-    bookingRetry.focus();
-    return;
-  }
-  bookingDraft = (isBuyer ? pendingBooking : null) || draft;
-  if (!bookingDraft) return;
-  const input = field(bookingForm, "quantity");
-  const available = Number(bookingDraft.available);
-  const unit = units[bookingDraft.unit] || bookingDraft.unit;
-  const savedQty = bookingDraft.quantity;
-  const clampedSaved = savedQty && Number(savedQty) > 0
-    ? (Number(savedQty) > available && available > 0 ? String(bookingDraft.available) : String(savedQty))
-    : null;
-  input.max = bookingDraft.available;
-  input.value = (isBuyer ? pendingBooking?.quantity : null) || clampedSaved || (available < 1 ? bookingDraft.available : "1");
-  input.readOnly = Boolean(isBuyer && pendingBooking);
-  byId("booking-product").textContent = bookingDraft.name;
-  byId("booking-available").textContent = isBuyer && pendingBooking
-    ? "Алдыңғы сұрауды сол санмен қайталаңыз."
-    : `Қалдығы: ${quantity.format(available)} ${unit}`;
-  bookingSubmit.hidden = !isBuyer;
-  bookingAuthActions.hidden = isBuyer;
-  if (isBuyer) {
-    bookingSubmit.textContent = pendingBooking ? "Броньды тексеру" : "Брондау";
-    setFeedback(bookingFeedback);
-  } else {
-    setFeedback(
-      bookingFeedback,
-      "Броньды аяқтау үшін сатып алушы ретінде кіріңіз немесе тіркеліңіз. Таңдалған өнім мен саны сақталады.",
-    );
-  }
-  if (!bookingDialog.open) bookingDialog.showModal();
-  if (isBuyer && !pendingBooking && bookingDraft?.batchId) {
-    api(`/api/ai/events/view/${bookingDraft.batchId}`, { method: "POST", authorized: true })
-      .then(() => loadAiRecommendations())
-      .catch(() => {});
-  }
-  if (isBuyer && pendingBooking) bookingSubmit.focus();
-  else input.focus();
-}
-
-function handoffBookingToAuth(mode) {
-  if (!bookingDraft || bookingBusy) return;
-  const input = field(bookingForm, "quantity");
-  if (!bookingForm.reportValidity()) return;
-  const savedQuantity = input.value;
-  const unit = units[bookingDraft.unit] || bookingDraft.unit;
-  deferredBooking = { ...bookingDraft, quantity: savedQuantity };
-  const context = `«${bookingDraft.name}» (${quantity.format(Number(savedQuantity))} ${unit}) броньдауды жалғастыру үшін сатып алушы ретінде кіріңіз немесе тіркеліңіз.`;
-  closeBooking();
-  openAuth(mode, "buyer", { context, preserveDeferred: true });
-}
-
-function switchSellerToBuyerForBooking(draft) {
-  deferredBooking = draft;
-  const context = `«${draft.name}» өнімін брондау үшін сатып алушы аккаунтына кіріңіз немесе тіркеліңіз. Таңдалған өнім сақталады.`;
-  openAuth("login", "buyer", { context, preserveDeferred: true });
-}
-
-function closeBooking() {
-  if (bookingDialog.open) bookingDialog.close();
-  bookingDraft = null;
-  bookingForm.reset();
-  setFeedback(bookingFeedback);
-}
-
-async function submitBooking(event) {
-  event.preventDefault();
-  if (bookingBusy || !bookingDraft || !token || user?.role !== "buyer") return;
-  const requestToken = token;
-  const input = field(bookingForm, "quantity");
-  const attempt = pendingBooking || { ...bookingDraft, quantity: input.value, key: crypto.randomUUID() };
-  saveBookingAttempt(attempt);
-  bookingBusy = true;
-  input.readOnly = true;
-  buttonBusy(bookingSubmit, true);
-  buttonBusy(bookingClose, true);
-  buttonBusy(bookingRetry, true);
-  setFeedback(bookingFeedback, "Бронь жіберілуде…");
-  try {
-    const order = await api("/api/orders", {
-      method: "POST",
-      authorized: true,
-      idempotencyKey: attempt.key,
-      signal: AbortSignal.timeout(20000),
-      body: { batch_id: attempt.batchId, quantity: attempt.quantity },
-    });
-    if (requestToken !== token) return;
-    const unit = units[attempt.unit] || attempt.unit;
-    const receipt = `«${attempt.name}» брондалды. №${order.id.slice(0, 8)} · ${quantity.format(order.quantity)} ${unit} · ${money.format(order.total_amount)} ₸.`;
-    saveBookingAttempt(null);
-    closeBooking();
-    setFeedback(catalogBookingFeedback, receipt, "success");
-    if (view === "catalog") {
-      catalogBookingFeedback.focus();
-      loadCatalog();
-      loadAiRecommendations();
-    }
-  } catch (error) {
-    if (requestToken !== token) {
-      if (!token && error instanceof ApiError && error.status === 401) {
-        setFeedback(catalogBookingFeedback, "Қайта кіріп, алдыңғы броньды тексеріңіз.", "error");
-      }
-      return;
-    }
-    const rejected = error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status);
-    if (rejected) {
-      saveBookingAttempt(null);
-      closeBooking();
-      setFeedback(catalogBookingFeedback, errorText(error), "error");
-      if (view === "catalog") {
-        catalogBookingFeedback.focus();
-        loadCatalog();
-      }
-    } else {
-      bookingSubmit.textContent = "Броньды тексеру";
-      setFeedback(bookingFeedback, "Бронь нәтижесі белгісіз. Осы сұрауды қайта жіберіп тексеріңіз.", "error");
-    }
-  } finally {
-    bookingBusy = false;
-    buttonBusy(bookingSubmit, false);
-    buttonBusy(bookingClose, false);
-    buttonBusy(bookingRetry, false);
-  }
 }
 
 function createElement(tag, className, value) {
@@ -549,116 +177,512 @@ function createElement(tag, className, value) {
   return element;
 }
 
-function productCard(batch) {
-  const card = createElement("article", "product-card");
-  const discount = Number(batch.regular_price) - Number(batch.discount_price);
-  const discountPercent = discount > 0 ? Math.round(discount / Number(batch.regular_price) * 100) : 0;
-  const unit = units[batch.product.unit] || batch.product.unit;
-  const mark = createElement("div", "product-mark");
-  mark.append(createElement("span", "", unit));
-  if (discountPercent > 0) {
-    mark.append(createElement("span", "product-discount", `−${discountPercent}%`));
+function field(form, name) {
+  return form?.elements.namedItem(name);
+}
+
+function formValues(form) {
+  return Object.fromEntries(new FormData(form));
+}
+
+// ==================== SUB-MODULES ====================
+
+const sellerOrders = createSellerOrders({
+  api,
+  setFeedback,
+  errorText,
+  createElement,
+});
+
+const sellerPortal = createSellerPortal({
+  api,
+  uploadImage,
+  getUser: () => user,
+  getToken: () => token,
+  getCategories: () => categories,
+  setFeedback,
+  errorText,
+  createElement,
+  sellerOrders,
+  onNavigateCatalogSearch: (name) => {
+    if (catalogSearch) field(catalogSearch, "q").value = name;
+    navigate("catalog", true);
+  },
+  onCatalogMutated: () => {
+    aiFeatures.loadRecommendations();
+  },
+});
+
+const buyerPortal = createBuyerPortal({
+  api,
+  getUser: () => user,
+  getToken: () => token,
+  setFeedback,
+  errorText,
+  createElement,
+  onAddBatch: (batch) => handleAddToCart(batch),
+  onOpenDetail: (batch) => checkout.openDetail(batch),
+  onUserUpdated: (updatedUser) => {
+    user = updatedUser;
+    renderSession();
+  },
+  onFavoritesChanged: () => {
+    renderCatalogCards();
+    checkout.syncDetailActionButtons();
+  },
+  onAiRefresh: () => aiFeatures.loadRecommendations(),
+});
+
+const adminPanel = createAdminPanel({
+  api,
+  getUser: () => user,
+  getToken: () => token,
+  setFeedback,
+  errorText,
+  createElement,
+});
+
+const aiFeatures = createAiFeatures({
+  api,
+  getUser: () => user,
+  getToken: () => token,
+  setFeedback,
+  errorText,
+  createElement,
+  onAddBatch: (batch) => handleAddToCart(batch),
+  onAddBundle: (batches) => checkout.addBundle(batches),
+  onOpenDetail: (batch) => checkout.openDetail(batch),
+  onNavigate: navigate,
+  onCompareChange: () => {
+    renderCatalogCards();
+    checkout.syncDetailActionButtons();
+  },
+});
+
+const checkout = createCheckout({
+  api,
+  getUser: () => user,
+  getToken: () => token,
+  setFeedback,
+  errorText,
+  createElement,
+  onNavigate: navigate,
+  onRequireBuyerAuth: (mode, batch) => {
+    if (batch) checkout.addBatch(batch);
+    returnToCheckoutAfterAuth = true;
+    openAuth(mode, "buyer", { context: t("checkout_auth_guest") });
+  },
+  onOrderCreated: () => {
+    loadCatalog();
+    aiFeatures.loadRecommendations();
+  },
+  isFavorite: (id) => buyerPortal.isFavorite(id),
+  onToggleFavorite: (id) => handleToggleFavorite(id),
+  isCompared: (id) => aiFeatures.isCompared(id),
+  onToggleCompare: (batch) => aiFeatures.toggleCompare(batch),
+});
+
+// ==================== SHARED ACTIONS ====================
+
+function handleAddToCart(batch) {
+  const res = checkout.addBatch(batch);
+  setFeedback(
+    catalogBookingFeedback,
+    res.message,
+    res.ok ? "success" : "error",
+  );
+  return res;
+}
+
+async function handleToggleFavorite(batchId) {
+  const res = await buyerPortal.toggleFavorite(batchId);
+  if (res?.requireLogin) {
+    openAuth("login", "buyer", { context: t("card_fav_login_hint") });
+  } else if (res && !res.ok && res.message) {
+    setFeedback(catalogBookingFeedback, res.message, "error");
+  }
+}
+
+// ==================== SESSION & AUTH ====================
+
+function saveSession(nextToken, nextUser) {
+  token = nextToken;
+  user = nextUser;
+  persistToken(nextToken);
+  sellerOrders.reset();
+  sellerPortal.reset();
+  buyerPortal.reset();
+  adminPanel.reset();
+  setFeedback(catalogBookingFeedback);
+  renderSession();
+  if (user?.role === "buyer" && token) {
+    void buyerPortal.loadFavoriteIds();
+  }
+}
+
+function renderSession() {
+  signInBtn.hidden = user !== null;
+  signOutBtn.hidden = user === null;
+  sessionLabel.hidden = user === null;
+
+  if (navBuyerLink) navBuyerLink.hidden = user?.role !== "buyer";
+  if (navAdminLink) navAdminLink.hidden = user?.role !== "admin";
+
+  if (user) {
+    const display = user.full_name || user.email;
+    sessionLabel.textContent = `${roleLabel(user.role)} · ${display}`;
+  } else {
+    sessionLabel.textContent = "";
   }
 
+  checkout.syncAuthControls();
+  checkout.updateBadge();
+  aiFeatures.loadRecommendations();
+}
+
+function syncSellerRegistrationFields() {
+  const registering = authMode === "register";
+  const selectedRole = authForm.querySelector('input[name="role"]:checked')?.value || "buyer";
+  if (authSellerStore) {
+    authSellerStore.hidden = !(registering && selectedRole === "seller");
+  }
+}
+
+function setAuthMode(mode, role) {
+  authMode = mode === "register" ? "register" : "login";
+  const registering = authMode === "register";
+
+  authTitle.textContent = registering ? t("auth_register_title") : t("auth_login_title");
+  authRegisterFields.hidden = !registering;
+  authConfirmWrap.hidden = !registering;
+  authRoleFieldset.hidden = !registering;
+
+  authForm.querySelectorAll("[name=role]").forEach((input) => {
+    input.disabled = !registering;
+  });
+  if (role && registering) {
+    const radio = authForm.querySelector(`input[name="role"][value="${role}"]`);
+    if (radio) radio.checked = true;
+  }
+
+  const passwordInput = field(authForm, "password");
+  const confirmInput = field(authForm, "confirm_password");
+  passwordInput.autocomplete = registering ? "new-password" : "current-password";
+  passwordInput.minLength = registering ? 8 : 1;
+  if (confirmInput) {
+    confirmInput.required = registering;
+    confirmInput.disabled = !registering;
+  }
+
+  authSubmit.textContent = registering ? t("auth_register_btn") : t("auth_login_btn");
+  authToggle.textContent = registering ? t("auth_switch_to_login") : t("auth_switch_to_register");
+  syncSellerRegistrationFields();
+}
+
+function openAuth(mode = "login", role = view === "seller" ? "seller" : "buyer", { context = "" } = {}) {
+  if (authBusy) return;
+  authForm.reset();
+  setAuthMode(mode, role);
+  setFeedback(authContext, context);
+  setFeedback(authFeedback);
+  if (!authDialog.open) authDialog.showModal();
+  const focusTarget = authMode === "register" ? field(authForm, "full_name") : field(authForm, "email");
+  focusTarget?.focus();
+}
+
+function closeAuth() {
+  if (authBusy) return;
+  if (authDialog.open) authDialog.close();
+  authForm.reset();
+  setFeedback(authContext);
+  setFeedback(authFeedback);
+}
+
+setupDialogLightDismiss(authDialog, () => !authBusy);
+
+authForm?.addEventListener("change", (e) => {
+  if (e.target.name === "role") syncSellerRegistrationFields();
+});
+
+authForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (authBusy) return;
+
+  const vals = formValues(authForm);
+  const email = String(vals.email || "").trim();
+  const password = String(vals.password || "");
+  if (authMode === "register" && password !== String(vals.confirm_password || "")) {
+    setFeedback(authFeedback, t("auth_pw_mismatch"), "error");
+    return;
+  }
+
+  const goCheckout = returnToCheckoutAfterAuth;
+  authBusy = true;
+  authSubmit.disabled = true;
+  authToggle.disabled = true;
+  setFeedback(authFeedback);
+
+  let signedIn = false;
+  let registered = false;
+  try {
+    if (authMode === "register") {
+      const regBody = {
+        email,
+        password,
+        role: vals.role || "buyer",
+      };
+      if (String(vals.full_name || "").trim()) regBody.full_name = String(vals.full_name).trim();
+      if (String(vals.phone || "").trim()) regBody.phone = String(vals.phone).trim();
+      if (regBody.role === "seller") {
+        const sName = String(vals.store_name || "").trim();
+        const sCity = String(vals.store_city || "").trim();
+        const sAddr = String(vals.store_address || "").trim();
+        if (sName && sCity && sAddr) {
+          regBody.store_name = sName;
+          regBody.store_type = vals.store_type || "restaurant";
+          regBody.store_city = sCity;
+          regBody.store_address = sAddr;
+        }
+      }
+      await api("/api/auth/register", { method: "POST", body: regBody });
+      registered = true;
+    }
+
+    const result = await api("/api/auth/login", {
+      method: "POST",
+      body: { email, password },
+    });
+    saveSession(result.access_token, result.user);
+    signedIn = true;
+  } catch (error) {
+    if (registered) setAuthMode("login");
+    setFeedback(authFeedback, errorText(error), "error");
+  } finally {
+    authBusy = false;
+    authSubmit.disabled = false;
+    authToggle.disabled = false;
+  }
+
+  if (signedIn) {
+    returnToCheckoutAfterAuth = false;
+    closeAuth();
+    if (goCheckout && user?.role === "buyer") {
+      navigate("checkout");
+    } else if (user?.role === "admin") {
+      navigate("admin");
+    } else if (user?.role === "seller") {
+      navigate("seller");
+    } else if (view === "checkout") {
+      checkout.renderCheckout();
+    } else if (view === "detail") {
+      checkout.renderDetailContent();
+    } else {
+      loadCatalog();
+    }
+  }
+});
+
+authToggle?.addEventListener("click", () => {
+  setAuthMode(authMode === "login" ? "register" : "login");
+  setFeedback(authFeedback);
+});
+authDialog?.addEventListener("cancel", (e) => {
+  if (authBusy) e.preventDefault();
+});
+
+// ==================== CATEGORIES & CATALOG ====================
+
+async function loadCategories() {
+  try {
+    categories = (await api("/api/categories")) || [];
+    renderCategoryOptions();
+    sellerPortal.populateCategorySelects();
+  } catch {
+    categories = [];
+  }
+}
+
+function renderCategoryOptions() {
+  if (!filterCategorySelect) return;
+  const prev = filterCategorySelect.value;
+  filterCategorySelect.replaceChildren();
+  const allOpt = document.createElement("option");
+  allOpt.value = "";
+  allOpt.textContent = t("filter_all_categories");
+  filterCategorySelect.append(allOpt);
+  for (const cat of categories) {
+    const opt = document.createElement("option");
+    opt.value = cat.slug;
+    opt.textContent = cat.name;
+    filterCategorySelect.append(opt);
+  }
+  if (prev) filterCategorySelect.value = prev;
+}
+
+function buildProductCard(batch) {
+  const card = createElement("article", "product-card");
+  const reg = Number(batch.regular_price);
+  const disc = Number(batch.discount_price);
+  const pct = reg > 0 && disc < reg ? Math.round(((reg - disc) / reg) * 100) : 0;
+  const unit = unitLabel(batch.product.unit);
+  const expPill = formatExpiryPill(batch.expires_at);
+
+  // Media header (4:3 photo + overlays)
+  const media = createElement("div", "product-media");
+  const img = createProductImage(batch.product.image_url, batch.product.name);
+  media.append(img);
+
+  if (pct > 0) {
+    media.append(createElement("span", "media-badge-discount", `−${pct}%`));
+  }
+  const expBadge = createElement("span", "media-badge-expiry", expPill.text);
+  expBadge.dataset.urgent = String(expPill.urgent);
+  media.append(expBadge);
+
+  const isFav = buyerPortal.isFavorite(batch.batch_id);
+  const favBtn = createElement("button", `fav-icon-btn ${isFav ? "is-fav" : ""}`, isFav ? "♥" : "♡");
+  favBtn.type = "button";
+  favBtn.setAttribute("aria-label", isFav ? t("card_fav_remove") : t("card_fav_add"));
+  favBtn.setAttribute("aria-pressed", String(isFav));
+  favBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    handleToggleFavorite(batch.batch_id);
+  });
+  media.append(favBtn);
+
+  media.addEventListener("click", () => checkout.openDetail(batch));
+
+  // Card body
   const copy = createElement("div", "product-copy");
-  copy.append(createElement("h3", "", batch.product.name));
+
+  const tagsRow = createElement("div", "card-tags");
+  tagsRow.append(createElement("span", "venue-pill-sm", venueTypeLabel(batch.store.store_type)));
+  if (batch.product.category_name) {
+    tagsRow.append(createElement("span", "category-pill-sm", batch.product.category_name));
+  }
+  copy.append(tagsRow);
+
+  const titleEl = createElement("h3", "", batch.product.name);
+  titleEl.addEventListener("click", () => checkout.openDetail(batch));
+  titleEl.style.cursor = "pointer";
+  copy.append(titleEl);
+
   if (batch.product.description) {
     copy.append(createElement("p", "product-description", batch.product.description));
   }
+
   copy.append(createElement("p", "product-meta", `${batch.store.name} · ${batch.store.city}`));
 
   const price = createElement("div", "product-price");
-  price.append(createElement("strong", "", `${money.format(batch.discount_price)} ₸`));
-  if (discount > 0) price.append(createElement("del", "", `${money.format(batch.regular_price)} ₸`));
-
+  price.append(createElement("strong", "", `${formatMoney(disc)} ₸`));
+  if (reg > disc) price.append(createElement("del", "", `${formatMoney(reg)} ₸`));
   copy.append(price);
+
   copy.append(
-    createElement("p", "product-stock", `Қалдығы: ${quantity.format(batch.quantity_available)} ${unit}`),
-    createElement("p", "product-expiry", `Жарамды: ${date.format(new Date(batch.expires_at))}`),
+    createElement("p", "product-stock", t("card_stock", { qty: formatQty(batch.quantity_available), unit })),
+    createElement("p", "product-expiry", t("card_expires", { date: formatDate(batch.expires_at) })),
   );
-  const draft = {
-    batchId: batch.batch_id,
-    name: batch.product.name,
-    unit: batch.product.unit,
-    available: batch.quantity_available,
-  };
-  if (user?.role === "seller") {
-    const note = createElement("p", "product-booking-hint", "Брондау тек сатып алушыларға қолжетімді.");
-    const actions = createElement("div", "card-actions");
-    const switchBtn = createElement("button", "button button-outline button-small", "Сатып алушы ретінде кіру");
-    switchBtn.type = "button";
-    switchBtn.setAttribute("aria-haspopup", "dialog");
-    switchBtn.addEventListener("click", () => switchSellerToBuyerForBooking(draft));
-    const detailBtn = createElement("button", "button button-text button-small", "Толығырақ");
-    detailBtn.type = "button";
-    detailBtn.addEventListener("click", () => checkout.openDetail(batch));
-    actions.append(switchBtn, detailBtn);
-    copy.append(note, actions);
+
+  const actions = createElement("div", "card-actions");
+  const role = user?.role;
+  if (role === "seller" || role === "admin") {
+    const detBtn = createElement("button", "button button-outline button-small", t("card_details"));
+    detBtn.type = "button";
+    detBtn.addEventListener("click", () => checkout.openDetail(batch));
+    actions.append(detBtn);
   } else {
-    const actions = createElement("div", "card-actions");
-    const addCart = createElement("button", "button button-primary button-small", "Себетке қосу");
-    addCart.type = "button";
-    addCart.setAttribute("aria-label", `${batch.product.name} тауарын себетке қосу`);
-    addCart.addEventListener("click", () => {
-      const res = checkout.addBatch(batch);
-      setFeedback(
-        catalogBookingFeedback,
-        res.ok ? `${res.message} Рәсімдеу үшін «Себет (${checkout.count()})» түймесін басыңыз.` : res.message,
-        res.ok ? "success" : "error",
-      );
-    });
-    const detailBtn = createElement("button", "button button-outline button-small", "Толығырақ");
-    detailBtn.type = "button";
-    detailBtn.addEventListener("click", () => checkout.openDetail(batch));
-    actions.append(addCart, detailBtn);
-    copy.append(actions);
+    const addBtn = createElement("button", "button button-primary button-small", t("card_add_cart"));
+    addBtn.type = "button";
+    addBtn.addEventListener("click", () => handleAddToCart(batch));
+
+    const detBtn = createElement("button", "button button-outline button-small", t("card_details"));
+    detBtn.type = "button";
+    detBtn.addEventListener("click", () => checkout.openDetail(batch));
+
+    actions.append(addBtn, detBtn);
   }
-  card.append(mark, copy);
+
+  const compared = aiFeatures.isCompared(batch.batch_id);
+  const cmpBtn = createElement(
+    "button",
+    `button button-compare button-small ${compared ? "is-active" : ""}`,
+    compared ? `✓ ${t("card_comparing")}` : `⇄ ${t("card_compare")}`,
+  );
+  cmpBtn.type = "button";
+  cmpBtn.setAttribute("aria-pressed", String(compared));
+  cmpBtn.addEventListener("click", () => aiFeatures.toggleCompare(batch));
+  actions.append(cmpBtn);
+
+  copy.append(actions);
+  card.append(media, copy);
   return card;
+}
+
+function renderCatalogCards() {
+  if (!catalogList) return;
+  catalogList.replaceChildren(...loadedBatches.map(buildProductCard));
+  catalogCount.textContent = t("catalog_count", { count: loadedBatches.length });
+  catalogCount.hidden = loadedBatches.length === 0;
 }
 
 async function loadCatalog({ append = false } = {}) {
   catalogRequest?.abort();
   const request = new AbortController();
   catalogRequest = request;
+
   if (!append) {
     catalogOffset = 0;
     catalogQuery = field(catalogSearch, "q").value.trim();
-    catalogBatches.clear();
+    loadedBatches = [];
     catalogList.replaceChildren();
-    catalogCount.textContent = "";
     catalogCount.hidden = true;
   }
+
   catalogClear.hidden = catalogQuery.length === 0;
   if (catalogMore) catalogMore.hidden = true;
-  setFeedback(catalogState, "Каталог жүктелуде…", "loading");
-  const filterVals = catalogFilters ? formValues(catalogFilters) : {};
-  const cityFilter = (filterVals.city || "").trim();
-  const unitFilter = (filterVals.unit || "").trim();
-  const maxPriceFilter = (filterVals.max_price || "").trim();
-  const sortFilter = (filterVals.sort || "expires_asc").trim();
-  const hasFilters = Boolean(catalogQuery || cityFilter || unitFilter || maxPriceFilter);
+  setFeedback(catalogState, t("catalog_loading"), "loading");
+
+  const fv = catalogFilters ? formValues(catalogFilters) : {};
+  const categoryFilter = String(fv.category || "").trim();
+  const cityFilter = String(fv.city || "").trim();
+  const unitFilter = String(fv.unit || "").trim();
+  const maxPriceFilter = String(fv.max_price || "").trim();
+  const minDiscountFilter = String(fv.min_discount || "").trim();
+  const sortFilter = String(fv.sort || "expires_asc").trim();
+
+  const hasFilters = Boolean(
+    catalogQuery ||
+      selectedVenueType ||
+      categoryFilter ||
+      cityFilter ||
+      unitFilter ||
+      maxPriceFilter ||
+      minDiscountFilter,
+  );
+
   const params = new URLSearchParams({
-    limit: String(pageSize),
+    limit: String(PAGE_SIZE),
     offset: String(catalogOffset),
     sort: sortFilter,
   });
   if (catalogQuery) params.set("q", catalogQuery);
+  if (selectedVenueType) params.set("store_type", selectedVenueType);
+  if (categoryFilter) params.set("category", categoryFilter);
   if (cityFilter) params.set("city", cityFilter);
   if (unitFilter) params.set("unit", unitFilter);
   if (maxPriceFilter) params.set("max_price", maxPriceFilter);
+  if (minDiscountFilter) params.set("min_discount", minDiscountFilter);
+
   try {
     const batches = await api(`/api/catalog?${params}`, { signal: request.signal });
     if (catalogRequest !== request) return;
-    for (const batch of batches) catalogBatches.set(batch.batch_id, batch);
-    catalogList.append(...batches.map(productCard));
-    catalogOffset += batches.length;
-    catalogCount.textContent = `${catalogOffset} ұсыныс`;
-    catalogCount.hidden = catalogOffset === 0;
-    if (catalogMore) catalogMore.hidden = batches.length < pageSize;
-    if (catalogOffset === 0) {
-      const message = hasFilters ? "Сүзгі немесе іздеу бойынша нәтиже табылмады." : "Қазір қолжетімді партиялар жоқ.";
-      setFeedback(catalogState, message, "empty");
+    loadedBatches = append ? [...loadedBatches, ...batches] : batches;
+    catalogOffset = loadedBatches.length;
+    renderCatalogCards();
+    if (catalogMore) catalogMore.hidden = batches.length < PAGE_SIZE;
+
+    if (loadedBatches.length === 0) {
+      setFeedback(catalogState, hasFilters ? t("catalog_empty_filtered") : t("catalog_empty"), "empty");
     } else {
       setFeedback(catalogState);
     }
@@ -669,193 +693,85 @@ async function loadCatalog({ append = false } = {}) {
   }
 }
 
-function renderStore(store) {
-  storeForm.hidden = Boolean(store);
-  storeDetails.hidden = !store;
-  batchForm.hidden = !store || !store.is_active;
-  batchPlaceholder.hidden = !batchForm.hidden;
-  batchPlaceholder.textContent = store
-    ? "Партия жариялау үшін дүкен белсенді болуы керек."
-    : "Партия жариялау үшін алдымен дүкеніңізді қосыңыз.";
-  buttonBusy(batchForm.querySelector("button[type=submit]"), batchForm.hidden);
-  if (store) {
-    byId("store-title").textContent = store.name;
-    byId("store-location").textContent = `${store.city} · ${store.address}`;
-  }
-  setFeedback(sellerFeedback, store && !store.is_active ? "Дүкен белсенді емес." : "", "error");
-}
-
-async function refreshStore() {
-  const generation = ++storeRequest;
-  const isSeller = user?.role === "seller";
-  sellerGate.hidden = isSeller;
-  sellerWorkspace.hidden = !isSeller;
-  if (sellerGateMessage) {
-    sellerGateMessage.textContent = user && !isSeller
-      ? "Партия жариялау үшін сатушы аккаунтымен кіріңіз."
-      : "Дүкен ашып, өнім жариялау үшін сатушы аккаунтына кіріңіз.";
-  }
-  sellerGate.querySelectorAll("[data-auth]").forEach((button) => {
-    button.hidden = Boolean(user);
-  });
-  if (!isSeller || view !== "seller") return;
-  sellerOrders.load();
-  storeForm.hidden = true;
-  storeDetails.hidden = true;
-  batchForm.hidden = true;
-  batchPlaceholder.hidden = true;
-  setFeedback(sellerFeedback, "Дүкен деректері жүктелуде…", "loading");
-  try {
-    const store = await api("/api/seller/store", { authorized: true });
-    if (generation === storeRequest) renderStore(store);
-  } catch (error) {
-    if (generation !== storeRequest) return;
-    if (error.status === 404) renderStore(null);
-    else setFeedback(sellerFeedback, errorText(error), "error");
-  }
-}
-
-async function submitStore(event) {
-  event.preventDefault();
-  const requestToken = token;
-  const button = storeForm.querySelector("button[type=submit]");
-  buttonBusy(button, true);
-  setFeedback(sellerFeedback);
-  const { name, address, city } = formValues(storeForm);
-  try {
-    const store = await api("/api/seller/store", {
-      method: "POST",
-      authorized: true,
-      body: { name: name.trim(), address: address.trim(), city: city.trim() },
-    });
-    if (requestToken !== token) return;
-    renderStore(store);
-    setFeedback(sellerFeedback, "Дүкен ашылды. Енді партия жариялауға болады.", "success");
-    field(batchForm, "product_name").focus();
-  } catch (error) {
-    if (requestToken !== token) return;
-    if (error.status === 409) await refreshStore();
-    else setFeedback(sellerFeedback, errorText(error), "error");
-  } finally {
-    buttonBusy(button, false);
-  }
-}
-
-async function submitBatch(event) {
-  event.preventDefault();
-  const values = formValues(batchForm);
-  const expiresAt = new Date(values.expires_at);
-  publishedLink.hidden = true;
-  if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
-    setFeedback(publishFeedback, "Жарамдылық мерзімі болашақ уақытты көрсетуі керек.", "error");
-    return;
-  }
-  if (Number(values.discount_price) > Number(values.regular_price)) {
-    setFeedback(publishFeedback, "Жеңілдік бағасы бастапқы бағадан аспауы керек.", "error");
-    return;
-  }
-  const requestToken = token;
-  const button = batchForm.querySelector("button[type=submit]");
-  buttonBusy(button, true);
-  setFeedback(publishFeedback);
-  try {
-    const result = await api("/api/seller/batches", {
-      method: "POST",
-      authorized: true,
-      body: {
-        product: {
-          name: values.product_name.trim(),
-          unit: values.unit,
-          description: values.description?.trim() || null,
-        },
-        quantity: values.quantity,
-        regular_price: values.regular_price,
-        discount_price: values.discount_price,
-        expires_at: expiresAt.toISOString(),
-      },
-    });
-    if (requestToken !== token) return;
-    publishedBatch = result;
-    batchForm.reset();
-    setFeedback(publishFeedback, `«${result.product.name}» каталогта жарияланды.`, "success");
-    publishedLink.hidden = false;
-  } catch (error) {
-    if (requestToken === token) setFeedback(publishFeedback, errorText(error), "error");
-  } finally {
-    buttonBusy(button, false);
-  }
-}
+// ==================== ROUTING / NAVIGATION ====================
 
 function showView(nextView) {
-  const valid = new Set(["catalog", "detail", "checkout", "confirmation", "seller"]);
-  view = valid.has(nextView) ? nextView : "catalog";
+  const valid = new Set(["catalog", "detail", "checkout", "confirmation", "buyer", "seller", "admin"]);
+  let target = valid.has(nextView) ? nextView : "catalog";
+  if (target === "buyer" && user?.role !== "buyer") target = "catalog";
+  if (target === "admin" && user?.role !== "admin") target = "catalog";
+
+  view = target;
   catalogView.hidden = view !== "catalog";
   detailView.hidden = view !== "detail";
   checkoutView.hidden = view !== "checkout";
   confirmationView.hidden = view !== "confirmation";
+  buyerView.hidden = view !== "buyer";
   sellerView.hidden = view !== "seller";
+  adminView.hidden = view !== "admin";
+
   document.querySelectorAll("nav [data-view]").forEach((link) => {
     const active = link.dataset.view === view || (view === "detail" && link.dataset.view === "catalog");
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+
   const navCart = byId("nav-cart");
   if (navCart) navCart.dataset.active = String(view === "checkout" || view === "confirmation");
+
   if (view === "seller") {
-    closeBooking();
-    refreshStore();
+    sellerPortal.refresh();
+  } else if (view === "buyer") {
+    buyerPortal.open("orders");
+  } else if (view === "admin") {
+    adminPanel.loadAll();
   } else if (view === "checkout") {
-    sellerOrders.reset();
     checkout.renderCheckout();
   } else if (view === "catalog") {
-    sellerOrders.reset();
     loadCatalog();
   }
 }
 
 function navigate(nextView, jumpToOffers = false) {
-  const hash =
-    nextView === "seller" ? "#seller" :
-    nextView === "checkout" ? "#checkout" :
-    nextView === "confirmation" ? "#confirmation" :
-    nextView === "detail" ? "#detail" :
-    jumpToOffers ? "#offers" : "#catalog";
+  const hashMap = {
+    seller: "#seller",
+    buyer: "#buyer",
+    admin: "#admin",
+    checkout: "#checkout",
+    confirmation: "#confirmation",
+    detail: "#detail",
+  };
+  const hash = hashMap[nextView] || (jumpToOffers ? "#offers" : "#catalog");
   if (location.hash !== hash) history.pushState(null, "", hash);
   showView(nextView);
-  if (jumpToOffers) byId("offers").scrollIntoView();
+  if (jumpToOffers) byId("offers")?.scrollIntoView();
   else window.scrollTo(0, 0);
 }
 
-const sellerOrders = createSellerOrders({ api, setFeedback, money, quantity, date, createElement });
-const checkout = createCheckout({
-  api,
-  getUser: () => user,
-  getToken: () => token,
-  setFeedback,
-  errorText,
-  money,
-  quantity,
-  date,
-  units,
-  createElement,
-  onNavigate: navigate,
-  onRequireBuyerAuth: (mode, batch) => {
-    if (batch) {
-      checkout.addBatch(batch);
-    }
-    returnToCheckoutAfterAuth = true;
-    openAuth(mode, "buyer", {
-      context: "Себеттегі тапсырысты рәсімдеуді жалғастыру үшін сатып алушы ретінде кіріңіз немесе тіркеліңіз. Таңдалған өнімдер сақталады.",
-      preserveDeferred: true,
-    });
-  },
-  onOrderCreated: () => {
-    loadCatalog();
-    loadAiRecommendations();
-  },
-});
+function viewFromHash() {
+  switch (location.hash) {
+    case "#seller":
+      return "seller";
+    case "#buyer":
+      return "buyer";
+    case "#admin":
+      return "admin";
+    case "#checkout":
+      return "checkout";
+    default:
+      return "catalog";
+  }
+}
+
+// ==================== EVENT LISTENERS ====================
 
 document.addEventListener("click", (event) => {
+  const langBtn = event.target.closest("[data-lang-btn]");
+  if (langBtn) {
+    setLang(langBtn.getAttribute("data-lang-btn"));
+    return;
+  }
+
   const trigger = event.target.closest("[data-view], [data-auth], [data-auth-close]");
   if (!trigger) return;
   if (trigger.hasAttribute("data-auth-close")) {
@@ -864,93 +780,87 @@ document.addEventListener("click", (event) => {
   } else if (trigger.dataset.auth) {
     event.preventDefault();
     openAuth(trigger.dataset.auth, trigger.dataset.authRole);
-  } else if (trigger !== publishedLink && trigger.dataset.view) {
+  } else if (trigger.dataset.view) {
     event.preventDefault();
     navigate(trigger.dataset.view);
   }
 });
 
-authForm.addEventListener("submit", submitAuth);
-authToggle.addEventListener("click", (event) => {
-  event.preventDefault();
-  setAuthMode(authMode === "login" ? "register" : "login");
-  setFeedback(authFeedback);
-});
-authDialog.addEventListener("cancel", (event) => {
-  event.preventDefault();
-  closeAuth();
-});
-authDialog.addEventListener("close", () => {
-  authForm.reset();
-});
-signIn.addEventListener("click", (event) => {
-  if (!signIn.dataset.auth) {
-    event.preventDefault();
-    openAuth("login");
-  }
-});
-signOut.addEventListener("click", () => {
+// AI Assistant entry triggers
+for (const id of ["header-ai-btn", "hero-ai-btn", "ai-panel-assistant", "floating-ai-btn"]) {
+  byId(id)?.addEventListener("click", () => aiFeatures.openAssistant());
+}
+
+signOutBtn?.addEventListener("click", () => {
   saveSession(null, null);
   navigate("catalog");
 });
-catalogSearch.addEventListener("submit", (event) => {
-  event.preventDefault();
+
+// Venue-type filter pills
+venuePills?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-venue-filter]");
+  if (!btn) return;
+  selectedVenueType = btn.dataset.venueFilter || "";
+  venuePills.querySelectorAll("[data-venue-filter]").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
   loadCatalog();
 });
-catalogFilters?.addEventListener("submit", (event) => {
-  event.preventDefault();
+
+catalogSearch?.addEventListener("submit", (e) => {
+  e.preventDefault();
   loadCatalog();
 });
-catalogFilters?.querySelectorAll("select").forEach((select) => {
-  select.addEventListener("change", () => loadCatalog());
-});
-filtersReset?.addEventListener("click", () => {
-  catalogSearch.reset();
-  catalogFilters?.reset();
-  loadCatalog();
-});
-catalogClear.addEventListener("click", (event) => {
-  event.preventDefault();
+catalogClear?.addEventListener("click", () => {
   catalogSearch.reset();
   loadCatalog();
   field(catalogSearch, "q").focus();
 });
+catalogFilters?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  loadCatalog();
+});
+catalogFilters?.querySelectorAll("select").forEach((sel) => {
+  sel.addEventListener("change", () => loadCatalog());
+});
+filtersReset?.addEventListener("click", () => {
+  catalogSearch.reset();
+  catalogFilters?.reset();
+  selectedVenueType = "";
+  venuePills?.querySelectorAll("[data-venue-filter]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.venueFilter === "");
+  });
+  loadCatalog();
+});
 catalogMore?.addEventListener("click", () => loadCatalog({ append: true }));
-bookingForm.addEventListener("submit", (event) => {
-  if (user?.role === "buyer" && token) {
-    submitBooking(event);
-  } else {
-    event.preventDefault();
-    handoffBookingToAuth("login");
-  }
-});
-bookingAuthLogin?.addEventListener("click", () => handoffBookingToAuth("login"));
-bookingAuthRegister?.addEventListener("click", () => handoffBookingToAuth("register"));
-bookingClose.addEventListener("click", () => {
-  if (!bookingBusy) closeBooking();
-});
-bookingDialog.addEventListener("cancel", (event) => {
-  event.preventDefault();
-  if (!bookingBusy) closeBooking();
-});
-bookingRetry.addEventListener("click", () => openBooking());
-aiRefresh?.addEventListener("click", () => loadAiRecommendations());
-storeForm.addEventListener("submit", submitStore);
-batchForm.addEventListener("submit", submitBatch);
-publishedLink.addEventListener("click", (event) => {
-  event.preventDefault();
-  if (publishedBatch) field(catalogSearch, "q").value = publishedBatch.product.name;
-  navigate("catalog", true);
-});
-function viewFromHash() {
-  if (location.hash === "#seller") return "seller";
-  if (location.hash === "#checkout") return "checkout";
-  return "catalog";
-}
 
 window.addEventListener("popstate", () => showView(viewFromHash()));
 
+// Re-render all dynamic views when user switches language (KZ / RU / EN)
+onLangChange(() => {
+  renderCategoryOptions();
+  renderSession();
+  renderCatalogCards();
+  checkout.renderDetailContent();
+  checkout.renderCheckout();
+  checkout.renderConfirmation();
+  aiFeatures.onLanguageUpdated();
+  buyerPortal.rerender();
+  sellerPortal.onLanguageUpdated();
+  adminPanel.rerender();
+  setAuthMode(authMode);
+});
+
+// ==================== BOOTSTRAP ====================
+
 async function start() {
+  document.documentElement.lang = getLang();
+  document.title = t("page_title");
+  applyStaticTranslations();
+  initConfirmDialog();
+
+  await loadCategories();
+
   if (token) {
     try {
       user = await api("/api/auth/me", { authorized: true });
@@ -958,7 +868,11 @@ async function start() {
       saveSession(null, null);
     }
   }
+
   renderSession();
+  if (user?.role === "buyer" && token) {
+    void buyerPortal.loadFavoriteIds();
+  }
   showView(viewFromHash());
 }
 

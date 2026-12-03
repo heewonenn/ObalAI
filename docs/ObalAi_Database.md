@@ -142,10 +142,14 @@
 - Заказы индексируются по покупателю, магазину/статусу и сроку окончания брони.
 - Не индексировать каждое поле без подтверждённого запроса.
 
-## 8. Текущий статус и следующий шаг
+## 8. Актуальная цепочка миграций Alembic (PostgreSQL)
 
-В миграции `0001_initial_marketplace` созданы восемь предметных таблиц: `users`, `stores`, `categories`, `products`, `inventory_batches`, `favorites`, `orders` и `order_items`. Таблица `alembic_version` хранит применённую ревизию. Схема уже развёрнута в локальной базе PostgreSQL `obalai`; результат подключения backend проверен через `/health`.
-
-Продавец создаёт магазин через `POST /api/seller/store` и добавляет товар с партией через `POST /api/seller/batches`. Каталог `GET /api/catalog` возвращает доступные партии. Для брони клиенту понадобится `batch_id` из ответа каталога.
-
-Бронь покупателя использует одну партию и самовывоз. Сервер определяет магазин по партии, сохраняет его в `orders.store_id` и списывает остаток при создании заказа. При подключении обработки заказа продавцом подтверждение меняет `reserved` на `accepted` в магазине текущего продавца. Остаток повторно не списывается.
+- `0001_initial_marketplace`: базовые таблицы `users`, `stores`, `categories`, `products`, `inventory_batches`, `favorites`, `orders`, `order_items`.
+- `0002_order_idempotency`: уникальная идемпотентность заказов `uq_orders_buyer_idempotency_key`.
+- `0003_activity_events`: append-only таблица событий `activity_events` для AI-рекомендаций покупателя (`view_batch`, `favorite_add`, `favorite_remove`, `booking_created`, `catalog_search`).
+- `0004_price_history`: история изменений скидочных цен `price_history` для аналитики и Seller AI.
+- `0005_profiles_stores_payments`:
+  - `users`: `full_name`, `phone`, `default_delivery_address`, `is_active` (профиль и админ-блокировка);
+  - `stores`: `store_type` (`restaurant`, `cafe`, `bakery`, `supermarket`, `grocery`, `pastry`), `phone`, `working_hours`, индекс `ix_stores_type_city_active`;
+  - `orders`: `delivery_phone`, `delivery_fee`, `payment_method` (`pay_on_pickup`, `card_sandbox`, `kaspi_qr_sandbox`), `payment_status` (`unpaid`, `paid_sandbox`, `paid`, `refunded`), `payment_reference`, `paid_at`;
+  - `categories`: идемпотентное наполнение 8 категорий каталога.

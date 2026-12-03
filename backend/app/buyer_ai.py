@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, contains_eager
 
 from .compare import require_buyer
 from .database import get_db
-from .marketplace import BatchResponse
+from .marketplace import BatchResponse, serialize_batch_response
 from .models import ActivityEvent, Favorite, InventoryBatch, Order, OrderItem, Product, Store, User
 
 
@@ -60,6 +60,11 @@ class BuyerRecommendationsResponse(BaseModel):
     required_interactions: int = MIN_INTERACTIONS
     reason: str | None = None
     items: list[RecommendationItem]
+    fallback_items: list[RecommendationItem] = []
+
+
+def _tokenize_text(text: str) -> list[str]:
+    return [tok.lower() for tok in TOKEN_PATTERN.findall(text or "")]
 
 
 def _tokenize_batch(batch: InventoryBatch) -> list[str]:
@@ -67,10 +72,11 @@ def _tokenize_batch(batch: InventoryBatch) -> list[str]:
         batch.product.name or "",
         batch.product.description or "",
         batch.store.name or "",
+        batch.store.store_type or "",
         batch.store.city or "",
         batch.product.unit or "",
     ]
-    return [tok.lower() for tok in TOKEN_PATTERN.findall(" ".join(text_parts))]
+    return _tokenize_text(" ".join(text_parts))
 
 
 def _compute_tfidf(docs: dict[UUID, list[str]]) -> dict[UUID, dict[str, float]]:
@@ -212,6 +218,51 @@ def get_buyer_recommendations(
         if ("booking_created", batch_id) not in seen_event_keys:
             interactions.append((batch_id, EVENT_WEIGHTS["booking_created"], created_at))
 
+    # 2. Load candidate available, non-expired catalog batches
+    candidates = list(
+        db.scalars(
+            select(InventoryBatch)
+            .join(InventoryBatch.product)
+            .join(InventoryBatch.store)
+            .outerjoin(Product.category)
+            .options(
+                contains_eager(InventoryBatch.product).contains_eager(Product.category),
+                contains_eager(InventoryBatch.store),
+            )
+            .where(
+                InventoryBatch.status == "active",
+                InventoryBatch.quantity_available > 0,
+                InventoryBatch.expires_at > now,
+                Product.is_active.is_(True),
+                Store.is_active.is_(True),
+            )
+        ).unique().all()
+    )
+
+    def _build_fallback_items(limit_n: int) -> list[RecommendationItem]:
+        if not candidates:
+            return []
+        hrs_list = [max(0.0, (b.expires_at - now).total_seconds() / 3600.0) for b in candidates]
+        mn_h, mx_h = min(hrs_list), max(hrs_list)
+        out: list[RecommendationItem] = []
+        for b, hrs in zip(candidates, hrs_list):
+            dr = _discount_ratio(b)
+            fn = 1.0 if mx_h <= mn_h else (hrs - mn_h) / (mx_h - mn_h)
+            base = round(0.65 * dr + 0.35 * (1.0 - fn * 0.5), 4)
+            pct = round(dr * 100)
+            out.append(
+                RecommendationItem(
+                    score=base,
+                    baseline_score=base,
+                    lift_vs_baseline=0.0,
+                    reason_codes=["popular_discount_baseline"],
+                    explanation=f"Жоғары жеңілдік (−{pct}%) · жарамдылық мерзімі: {hrs:.1f} сағ.",
+                    batch=serialize_batch_response(b),
+                )
+            )
+        out.sort(key=lambda x: x.score, reverse=True)
+        return out[:limit_n]
+
     current_count = len(interactions)
     if current_count < MIN_INTERACTIONS:
         return BuyerRecommendationsResponse(
@@ -225,24 +276,9 @@ def get_buyer_recommendations(
                 f"Қазір: {current_count}/{MIN_INTERACTIONS}."
             ),
             items=[],
+            fallback_items=_build_fallback_items(limit),
         )
 
-    # 2. Load candidate available, non-expired catalog batches
-    candidates = list(
-        db.scalars(
-            select(InventoryBatch)
-            .join(InventoryBatch.product)
-            .join(InventoryBatch.store)
-            .options(contains_eager(InventoryBatch.product), contains_eager(InventoryBatch.store))
-            .where(
-                InventoryBatch.status == "active",
-                InventoryBatch.quantity_available > 0,
-                InventoryBatch.expires_at > now,
-                Product.is_active.is_(True),
-                Store.is_active.is_(True),
-            )
-        ).all()
-    )
     if not candidates:
         return BuyerRecommendationsResponse(
             status="insufficient_data",
@@ -251,6 +287,7 @@ def get_buyer_recommendations(
             required_interactions=MIN_INTERACTIONS,
             reason="Қазір ұсынылатын қолжетімді және мерзімі өтпеген партиялар жоқ.",
             items=[],
+            fallback_items=[],
         )
 
     # 3. Load interacted batches (including historical/sold-out ones to learn real preferences)
@@ -349,7 +386,7 @@ def get_buyer_recommendations(
                 lift_vs_baseline=lift,
                 reason_codes=codes,
                 explanation=explanation,
-                batch=BatchResponse.model_validate(batch),
+                batch=serialize_batch_response(batch),
             )
         )
 

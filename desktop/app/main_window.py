@@ -6,6 +6,7 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -16,13 +17,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .admin_view import AdminView
 from .api_client import ApiError, ObalApiClient, translate_api_error
+from .assistant_dialog import AiAssistantDialog
 from .buyer_orders_view import BuyerOrdersView
 from .catalog_view import CatalogView
 from .checkout_views import CheckoutView, OrderConfirmationView, ProductDetailView
 from .compare_dialogs import WsmCompareDialog
 from .dialogs import AuthDialog, BookingAttempt, BookingDraft, BookingDialog
-from .formatting import format_money, format_quantity, role_label, to_decimal, unit_label
+from .formatting import role_label, to_decimal
+from .i18n import SUPPORTED_LANGS, get_lang, set_lang, t
+from .profile_view import ProfileView
 from .seller_view import SellerView
 from .styles import APP_STYLESHEET
 from .widgets import BrandLogo, load_app_icon, repolish
@@ -41,10 +46,10 @@ class MainWindow(QMainWindow):
         self.return_to_checkout_after_auth = False
         self.pending_bookings: dict[str, BookingAttempt] = {}
 
-        self.setWindowTitle("ObalAi — Азық-түлік каталогы")
+        self.setWindowTitle(t("app_title"))
         self.setWindowIcon(load_app_icon())
-        self.resize(1220, 840)
-        self.setMinimumSize(680, 620)
+        self.resize(1280, 860)
+        self.setMinimumSize(760, 620)
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -55,51 +60,79 @@ class MainWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("headerBar")
         header_outer = QHBoxLayout(header)
-        header_outer.setContentsMargins(32, 0, 32, 0)
+        header_outer.setContentsMargins(24, 0, 24, 0)
 
         header_inner = QWidget()
-        header_inner.setMaximumWidth(1160)
+        header_inner.setMaximumWidth(1220)
         header_layout = QHBoxLayout(header_inner)
         header_layout.setContentsMargins(0, 8, 0, 8)
-        header_layout.setSpacing(20)
+        header_layout.setSpacing(14)
 
-        header_layout.addWidget(BrandLogo(icon_size=36, font_size=23))
+        header_layout.addWidget(BrandLogo(icon_size=34, font_size=22))
         header_layout.addStretch(1)
 
-        self.nav_catalog_btn = QPushButton("Каталог")
+        self.nav_catalog_btn = QPushButton(t("nav_catalog"))
         self.nav_catalog_btn.setProperty("variant", "nav")
         self.nav_catalog_btn.clicked.connect(lambda: self.show_view("catalog"))
         header_layout.addWidget(self.nav_catalog_btn)
 
-        self.nav_seller_btn = QPushButton("Сатушыға")
+        self.nav_seller_btn = QPushButton(t("nav_seller"))
         self.nav_seller_btn.setProperty("variant", "nav")
         self.nav_seller_btn.clicked.connect(lambda: self.show_view("seller"))
         header_layout.addWidget(self.nav_seller_btn)
 
-        self.nav_buyer_orders_btn = QPushButton("Тапсырыстарым")
+        self.nav_buyer_orders_btn = QPushButton(t("nav_orders"))
         self.nav_buyer_orders_btn.setProperty("variant", "nav")
         self.nav_buyer_orders_btn.setVisible(False)
         self.nav_buyer_orders_btn.clicked.connect(lambda: self.show_view("buyer_orders"))
         header_layout.addWidget(self.nav_buyer_orders_btn)
 
+        self.nav_profile_btn = QPushButton(t("nav_profile"))
+        self.nav_profile_btn.setProperty("variant", "nav")
+        self.nav_profile_btn.setVisible(False)
+        self.nav_profile_btn.clicked.connect(lambda: self.show_view("profile"))
+        header_layout.addWidget(self.nav_profile_btn)
+
+        self.nav_admin_btn = QPushButton(t("nav_admin"))
+        self.nav_admin_btn.setProperty("variant", "nav")
+        self.nav_admin_btn.setVisible(False)
+        self.nav_admin_btn.clicked.connect(lambda: self.show_view("admin"))
+        header_layout.addWidget(self.nav_admin_btn)
+
         header_layout.addStretch(1)
 
-        self.nav_cart_btn = QPushButton("Себет (0)")
+        self.nav_ai_btn = QPushButton(t("nav_ai_assistant"))
+        self.nav_ai_btn.setObjectName("aiNavButton")
+        self.nav_ai_btn.clicked.connect(self.open_ai_assistant)
+        header_layout.addWidget(self.nav_ai_btn)
+
+        self.nav_cart_btn = QPushButton(t("nav_cart", count=0))
         self.nav_cart_btn.setObjectName("cartNavButton")
         self.nav_cart_btn.setProperty("active", "false")
         self.nav_cart_btn.clicked.connect(lambda: self.show_view("checkout"))
         header_layout.addWidget(self.nav_cart_btn)
+
+        self.lang_combo = QComboBox()
+        self.lang_combo.setObjectName("langCombo")
+        self.lang_combo.setFixedWidth(68)
+        for code, label in SUPPORTED_LANGS:
+            self.lang_combo.addItem(label, code)
+        idx = self.lang_combo.findData(get_lang())
+        if idx >= 0:
+            self.lang_combo.setCurrentIndex(idx)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_changed)
+        header_layout.addWidget(self.lang_combo)
 
         self.session_label = QLabel()
         self.session_label.setObjectName("sessionBadge")
         self.session_label.setVisible(False)
         header_layout.addWidget(self.session_label)
 
-        self.sign_in_btn = QPushButton("Кіру  ↗")
+        self.sign_in_btn = QPushButton(t("nav_sign_in"))
         self.sign_in_btn.clicked.connect(lambda: self.open_auth("login"))
         header_layout.addWidget(self.sign_in_btn)
 
-        self.sign_out_btn = QPushButton("Шығу")
+        self.sign_out_btn = QPushButton(t("nav_sign_out"))
         self.sign_out_btn.setVisible(False)
         self.sign_out_btn.clicked.connect(self.logout)
         header_layout.addWidget(self.sign_out_btn)
@@ -107,10 +140,9 @@ class MainWindow(QMainWindow):
         header_outer.addStretch(1)
         header_outer.addWidget(header_inner, stretch=100)
         header_outer.addStretch(1)
-
         layout.addWidget(header)
 
-        # Stacked views: Catalog, Product Detail, Cart & Checkout, Order Confirmation, Seller
+        # Stacked views
         self.stack = QStackedWidget()
         self.catalog_view = CatalogView(
             self.api,
@@ -121,6 +153,7 @@ class MainWindow(QMainWindow):
             on_open_detail=self.open_product_detail,
             on_open_compare=self.open_wsm_compare,
             on_toggle_favorite=self.toggle_favorite,
+            on_open_assistant=self.open_ai_assistant,
         )
         self.detail_view = ProductDetailView(
             self.api,
@@ -138,6 +171,7 @@ class MainWindow(QMainWindow):
         )
         self.confirmation_view = OrderConfirmationView(
             on_back_to_catalog=lambda: self.show_view("catalog"),
+            on_open_orders=lambda: self.show_view("buyer_orders"),
         )
         self.seller_view = SellerView(
             self.api,
@@ -150,6 +184,16 @@ class MainWindow(QMainWindow):
             on_request_auth=lambda mode, role: self.open_auth(mode, default_role=role),
             on_back_to_catalog=lambda: self.show_view("catalog"),
         )
+        self.profile_view = ProfileView(
+            self.api,
+            on_request_auth=lambda mode, role: self.open_auth(mode, default_role=role),
+            on_profile_updated=self._on_profile_updated,
+            on_back_to_catalog=lambda: self.show_view("catalog"),
+        )
+        self.admin_view = AdminView(
+            self.api,
+            on_back_to_catalog=lambda: self.show_view("catalog"),
+        )
 
         self.stack.addWidget(self.catalog_view)
         self.stack.addWidget(self.detail_view)
@@ -157,6 +201,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.confirmation_view)
         self.stack.addWidget(self.seller_view)
         self.stack.addWidget(self.buyer_orders_view)
+        self.stack.addWidget(self.profile_view)
+        self.stack.addWidget(self.admin_view)
         layout.addWidget(self.stack, stretch=1)
 
         self.setCentralWidget(central)
@@ -168,9 +214,50 @@ class MainWindow(QMainWindow):
         self.api.close()
         super().closeEvent(event)
 
+    def _on_language_changed(self) -> None:
+        code = self.lang_combo.currentData()
+        if not code:
+            return
+        set_lang(str(code))
+        self.retranslate_ui()
+
+    def retranslate_ui(self) -> None:
+        self.setWindowTitle(t("app_title"))
+        self.nav_catalog_btn.setText(t("nav_catalog"))
+        self.nav_seller_btn.setText(t("nav_seller"))
+        self.nav_buyer_orders_btn.setText(t("nav_orders"))
+        self.nav_profile_btn.setText(t("nav_profile"))
+        self.nav_admin_btn.setText(t("nav_admin"))
+        self.nav_ai_btn.setText(t("nav_ai_assistant"))
+        self.sign_in_btn.setText(t("nav_sign_in"))
+        self.sign_out_btn.setText(t("nav_sign_out"))
+        self._update_cart_badge()
+        self._update_session_badge()
+
+        self.catalog_view.retranslate_ui()
+        self.detail_view.retranslate_ui()
+        self.checkout_view.retranslate_ui()
+        self.confirmation_view.retranslate_ui()
+        self.seller_view.retranslate_ui()
+        self.buyer_orders_view.retranslate_ui()
+        self.profile_view.retranslate_ui()
+        self.admin_view.retranslate_ui()
+
     def _update_cart_badge(self) -> None:
         count = self.checkout_view.item_count()
-        self.nav_cart_btn.setText(f"Себет ({count})")
+        self.nav_cart_btn.setText(t("nav_cart", count=count))
+
+    def _update_session_badge(self) -> None:
+        user = self.api.user
+        if user is not None:
+            display = user.get("full_name") or user.get("email", "")
+            self.session_label.setText(f"{role_label(user.get('role'))} · {display}")
+        else:
+            self.session_label.clear()
+
+    def _on_profile_updated(self) -> None:
+        self._update_session_badge()
+        self.checkout_view.prefill_from_profile()
 
     def _current_pending_attempt(self) -> BookingAttempt | None:
         user = self.api.user
@@ -192,16 +279,17 @@ class MainWindow(QMainWindow):
     def _render_session(self) -> None:
         user = self.api.user
         signed_in = user is not None
+        role = user.get("role") if user else None
         self.sign_in_btn.setVisible(not signed_in)
         self.sign_out_btn.setVisible(signed_in)
         self.session_label.setVisible(signed_in)
-        self.nav_buyer_orders_btn.setVisible(bool(user and user.get("role") == "buyer"))
-        if signed_in:
-            self.session_label.setText(f"{role_label(user.get('role'))} · {user.get('email', '')}")
-        else:
-            self.session_label.clear()
+        self.nav_buyer_orders_btn.setVisible(role == "buyer")
+        self.nav_profile_btn.setVisible(signed_in)
+        self.nav_admin_btn.setVisible(role == "admin")
+        self._update_session_badge()
         self.catalog_view.set_pending_attempt(self._current_pending_attempt())
         self.checkout_view._sync_auth_controls()
+        self.checkout_view.prefill_from_profile()
         self._sync_favorites()
 
     def _sync_favorites(self) -> None:
@@ -234,6 +322,27 @@ class MainWindow(QMainWindow):
         except ApiError as exc:
             self.catalog_view.set_booking_feedback(translate_api_error(exc), "error")
             return currently_saved
+
+    def open_ai_assistant(self) -> None:
+        dialog = AiAssistantDialog(
+            self.api,
+            on_add_batch=self._add_batch_from_catalog,
+            on_add_all_batches=self._add_bundle_to_cart,
+            on_open_detail=self.open_product_detail,
+            parent=self,
+        )
+        dialog.exec()
+
+    def _add_bundle_to_cart(self, batches: list[dict[str, Any]], go_checkout: bool) -> None:
+        for batch in batches:
+            self.checkout_view.add_batch(batch)
+        if go_checkout:
+            self.show_view("checkout")
+        elif self.current_view == "catalog":
+            self.catalog_view.set_booking_feedback(
+                t("assistant_added_all", count=len(batches)),
+                "success",
+            )
 
     def open_product_detail(self, batch: dict[str, Any]) -> None:
         bid = str(batch["batch_id"])
@@ -275,7 +384,7 @@ class MainWindow(QMainWindow):
             self.show_view("checkout")
         elif self.current_view == "catalog":
             self.catalog_view.set_booking_feedback(
-                f"{message} Рәсімдеу үшін жоғарыдағы «Себет ({self.checkout_view.item_count()})» түймесін басыңыз.",
+                t("added_to_cart_hint", msg=message, count=self.checkout_view.item_count()),
                 "success",
             )
 
@@ -299,8 +408,11 @@ class MainWindow(QMainWindow):
         )
         dialog.exec()
 
-    def _handle_order_confirmed(self, order: dict[str, Any]) -> None:
-        self.confirmation_view.set_order(order)
+    def _handle_order_confirmed(self, result: dict[str, Any]) -> None:
+        if "orders" in result:
+            self.confirmation_view.set_checkout_result(result)
+        else:
+            self.confirmation_view.set_order(result)
         self.show_view("confirmation")
         self.catalog_view.load_catalog(append=False)
         self.catalog_view.load_ai_recommendations()
@@ -310,11 +422,11 @@ class MainWindow(QMainWindow):
         self.return_to_checkout_after_auth = False
         self.seller_view.reset_state()
         self.buyer_orders_view.reset_state()
+        self.profile_view.reset_state()
+        self.admin_view.reset_state()
         self._render_session()
-        if self.current_view == "seller":
-            self.seller_view.refresh()
-        elif self.current_view == "buyer_orders":
-            self.buyer_orders_view.refresh()
+        if self.current_view in {"seller", "buyer_orders", "profile", "admin"}:
+            self.show_view("catalog")
         else:
             self.catalog_view.refresh_card_actions()
 
@@ -324,12 +436,14 @@ class MainWindow(QMainWindow):
         self.return_to_checkout_after_auth = False
         self.seller_view.reset_state()
         self.buyer_orders_view.reset_state()
+        self.profile_view.reset_state()
+        self.admin_view.reset_state()
         self.catalog_view.set_booking_feedback()
         self._render_session()
         self.show_view("catalog")
 
     def show_view(self, view_name: str) -> None:
-        valid = {"catalog", "detail", "checkout", "confirmation", "seller", "buyer_orders"}
+        valid = {"catalog", "detail", "checkout", "confirmation", "seller", "buyer_orders", "profile", "admin"}
         self.current_view = view_name if view_name in valid else "catalog"
         view_map = {
             "catalog": self.catalog_view,
@@ -338,22 +452,31 @@ class MainWindow(QMainWindow):
             "confirmation": self.confirmation_view,
             "seller": self.seller_view,
             "buyer_orders": self.buyer_orders_view,
+            "profile": self.profile_view,
+            "admin": self.admin_view,
         }
         self.stack.setCurrentWidget(view_map[self.current_view])
 
-        self.nav_catalog_btn.setProperty("active", "true" if self.current_view in {"catalog", "detail"} else "false")
-        self.nav_seller_btn.setProperty("active", "true" if self.current_view == "seller" else "false")
-        self.nav_buyer_orders_btn.setProperty("active", "true" if self.current_view == "buyer_orders" else "false")
-        self.nav_cart_btn.setProperty("active", "true" if self.current_view in {"checkout", "confirmation"} else "false")
-        repolish(self.nav_catalog_btn)
-        repolish(self.nav_seller_btn)
-        repolish(self.nav_buyer_orders_btn)
-        repolish(self.nav_cart_btn)
+        nav_states = [
+            (self.nav_catalog_btn, self.current_view in {"catalog", "detail"}),
+            (self.nav_seller_btn, self.current_view == "seller"),
+            (self.nav_buyer_orders_btn, self.current_view == "buyer_orders"),
+            (self.nav_profile_btn, self.current_view == "profile"),
+            (self.nav_admin_btn, self.current_view == "admin"),
+            (self.nav_cart_btn, self.current_view in {"checkout", "confirmation"}),
+        ]
+        for btn, is_active in nav_states:
+            btn.setProperty("active", "true" if is_active else "false")
+            repolish(btn)
 
         if self.current_view == "seller":
             self.seller_view.refresh()
         elif self.current_view == "buyer_orders":
             self.buyer_orders_view.refresh()
+        elif self.current_view == "profile":
+            self.profile_view.refresh()
+        elif self.current_view == "admin":
+            self.admin_view.refresh()
         elif self.current_view == "catalog":
             self.catalog_view.load_catalog(append=False)
         elif self.current_view == "checkout":
@@ -365,11 +488,12 @@ class MainWindow(QMainWindow):
 
     def _start_auth_from_checkout(self, mode: str) -> None:
         self.return_to_checkout_after_auth = True
-        context = (
-            "Себеттегі тапсырысты рәсімдеуді жалғастыру үшін сатып алушы ретінде кіріңіз немесе тіркеліңіз. "
-            "Таңдалған өнімдер сақталады."
+        self.open_auth(
+            mode,
+            default_role="buyer",
+            context_message=t("ctx_checkout_auth"),
+            preserve_deferred=True,
         )
-        self.open_auth(mode, default_role="buyer", context_message=context, preserve_deferred=True)
 
     def open_auth(
         self,
@@ -414,6 +538,10 @@ class MainWindow(QMainWindow):
             self.seller_view.refresh()
         elif self.current_view == "buyer_orders":
             self.buyer_orders_view.refresh()
+        elif self.current_view == "profile":
+            self.profile_view.refresh()
+        elif self.current_view == "admin":
+            self.admin_view.refresh()
         elif self.current_view == "detail" and self.detail_view.batch is not None:
             bid = str(self.detail_view.batch["batch_id"])
             self.detail_view.set_batch(self.detail_view.batch, is_favorite=bid in self.catalog_view.favorite_ids)
@@ -434,11 +562,12 @@ class MainWindow(QMainWindow):
 
     def _start_buyer_switch_for_booking(self, draft: BookingDraft) -> None:
         self.deferred_booking = draft
-        context = (
-            f"«{draft.name}» өнімін себетке қосу үшін сатып алушы аккаунтына кіріңіз немесе тіркеліңіз. "
-            "Таңдалған өнім сақталады."
+        self.open_auth(
+            "login",
+            default_role="buyer",
+            context_message=t("ctx_buyer_switch", name=draft.name),
+            preserve_deferred=True,
         )
-        self.open_auth("login", default_role="buyer", context_message=context, preserve_deferred=True)
 
     def _resume_deferred_booking(self) -> None:
         draft = self.deferred_booking
@@ -449,10 +578,7 @@ class MainWindow(QMainWindow):
         user = self.api.user
         if not user or user.get("role") != "buyer":
             self.show_view("catalog")
-            self.catalog_view.set_booking_feedback(
-                "Сіз сатушы аккаунтымен кірдіңіз. Брондау тек сатып алушы аккаунтына қолжетімді.",
-                "error",
-            )
+            self.catalog_view.set_booking_feedback(t("err_seller_booking"), "error")
             return
 
         self._add_draft_and_checkout(draft)
@@ -473,10 +599,7 @@ class MainWindow(QMainWindow):
     def open_booking(self, draft: BookingDraft) -> None:
         pending = self._current_pending_attempt()
         if pending is not None and pending.batch_id != draft.batch_id:
-            self.catalog_view.set_booking_feedback(
-                "Алдымен нәтижесі белгісіз алдыңғы броньды тексеріңіз.",
-                "error",
-            )
+            self.catalog_view.set_booking_feedback(t("pending_booking_text"), "error")
             return
 
         dialog = BookingDialog(

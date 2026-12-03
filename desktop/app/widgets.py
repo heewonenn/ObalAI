@@ -1,16 +1,24 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QWidget
+
+from .i18n import t
+
+if TYPE_CHECKING:
+    from .api_client import ObalApiClient
 
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 LOGO_SVG_PATH = ASSETS_DIR / "logo.svg"
 HERO_WEBP_PATH = ASSETS_DIR / "hero.webp"
+
+_PIXMAP_CACHE: dict[str, QPixmap | None] = {}
 
 
 def repolish(widget: QWidget) -> None:
@@ -35,6 +43,100 @@ def load_logo_pixmap(size: int = 36) -> QPixmap:
 
 def load_app_icon() -> QIcon:
     return QIcon(load_logo_pixmap(64))
+
+
+def load_cached_pixmap(api: ObalApiClient | None, image_url: str | None) -> QPixmap | None:
+    if not api or not image_url:
+        return None
+    full_url = api.resolve_media_url(image_url)
+    if not full_url:
+        return None
+    if full_url in _PIXMAP_CACHE:
+        return _PIXMAP_CACHE[full_url]
+    raw = api.fetch_image_bytes(image_url)
+    if not raw:
+        _PIXMAP_CACHE[full_url] = None
+        return None
+    pm = QPixmap()
+    if pm.loadFromData(raw) and not pm.isNull():
+        _PIXMAP_CACHE[full_url] = pm
+        return pm
+    _PIXMAP_CACHE[full_url] = None
+    return None
+
+
+class RemoteImageWidget(QWidget):
+    """Cover-fit rounded image widget loaded via ObalApiClient with in-memory QPixmap caching."""
+
+    def __init__(
+        self,
+        api: ObalApiClient | None = None,
+        image_url: str | None = None,
+        *,
+        height: int = 164,
+        radius: float = 15.0,
+        top_only: bool = False,
+        placeholder_text: str = "ObalAi",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._api = api
+        self._radius = radius
+        self._top_only = top_only
+        self._placeholder_text = placeholder_text
+        self._pixmap: QPixmap | None = None
+        self.setMinimumHeight(height)
+        self.setMaximumHeight(height)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.set_image_url(image_url)
+
+    def set_image_url(self, image_url: str | None, *, api: ObalApiClient | None = None) -> None:
+        if api is not None:
+            self._api = api
+        self._pixmap = load_cached_pixmap(self._api, image_url)
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        w = float(self.width())
+        h = float(self.height())
+        r = min(self._radius, w / 2.0, h / 2.0)
+
+        path = QPainterPath()
+        if self._top_only:
+            path.moveTo(0.0, h)
+            path.lineTo(0.0, r)
+            path.quadTo(0.0, 0.0, r, 0.0)
+            path.lineTo(w - r, 0.0)
+            path.quadTo(w, 0.0, w, r)
+            path.lineTo(w, h)
+            path.closeSubpath()
+        else:
+            path.addRoundedRect(QRectF(0.0, 0.0, w, h), r, r)
+        painter.setClipPath(path)
+
+        if self._pixmap is None or self._pixmap.isNull():
+            painter.fillRect(self.rect(), QColor("#e8edda"))
+            painter.setPen(QColor("#52684d"))
+            font = QFont("Segoe UI", 12)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"🍽  {self._placeholder_text}")
+            painter.end()
+            return
+
+        scaled = self._pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = (self.width() - scaled.width()) // 2
+        y = (self.height() - scaled.height()) // 2
+        painter.drawPixmap(x, y, scaled)
+        painter.end()
 
 
 class BrandLogo(QWidget):
@@ -88,7 +190,6 @@ class HeroImageWidget(QWidget):
         h = float(self.height())
         r = min(self._radius, w / 2.0, h / 2.0)
 
-        # Round right corners to match the outer hero card
         path = QPainterPath()
         path.moveTo(0.0, 0.0)
         path.lineTo(w - r, 0.0)
@@ -100,7 +201,7 @@ class HeroImageWidget(QWidget):
         painter.setClipPath(path)
 
         if self._pixmap.isNull():
-            painter.fillRect(self.rect(), Qt.GlobalColor.lightGray)
+            painter.fillRect(self.rect(), QColor("#e8edda"))
             painter.end()
             return
 
@@ -126,9 +227,12 @@ class SiteFooter(QFrame):
         layout.setSpacing(12)
         layout.addWidget(BrandLogo(icon_size=26, font_size=18))
         layout.addStretch(1)
-        note = QLabel("Азық-түлік ысырабын азайтуға арналған университеттік жоба.")
-        note.setObjectName("mutedText")
-        layout.addWidget(note)
+        self.note = QLabel(t("footer_note"))
+        self.note.setObjectName("mutedText")
+        layout.addWidget(self.note)
+
+    def retranslate_ui(self) -> None:
+        self.note.setText(t("footer_note"))
 
 
 class FeedbackBanner(QFrame):
