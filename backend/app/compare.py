@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, contains_eager
 
 from .database import get_db
 from .dependencies import get_current_user
-from .marketplace import BatchResponse
+from .marketplace import BatchResponse, serialize_batch_response
 from .models import ActivityEvent, Favorite, InventoryBatch, Product, Store, User
 
 
@@ -101,10 +101,14 @@ def list_favorites(
         .join(Favorite.batch)
         .join(InventoryBatch.product)
         .join(InventoryBatch.store)
-        .options(contains_eager(InventoryBatch.product), contains_eager(InventoryBatch.store))
+        .outerjoin(Product.category)
+        .options(
+            contains_eager(InventoryBatch.product).contains_eager(Product.category),
+            contains_eager(InventoryBatch.store),
+        )
         .where(Favorite.user_id == buyer.id)
         .order_by(Favorite.created_at.desc())
-    ).all()
+    ).unique().all()
 
     now = datetime.now(timezone.utc)
     result: list[FavoriteItemResponse] = []
@@ -118,7 +122,7 @@ def list_favorites(
         )
         result.append(
             FavoriteItemResponse(
-                batch=BatchResponse.model_validate(batch),
+                batch=serialize_batch_response(batch),
                 added_at=fav.created_at,
                 is_available=available,
             )
@@ -213,7 +217,11 @@ def compare_wsm(
             select(InventoryBatch)
             .join(InventoryBatch.product)
             .join(InventoryBatch.store)
-            .options(contains_eager(InventoryBatch.product), contains_eager(InventoryBatch.store))
+            .outerjoin(Product.category)
+            .options(
+                contains_eager(InventoryBatch.product).contains_eager(Product.category),
+                contains_eager(InventoryBatch.store),
+            )
             .where(
                 InventoryBatch.id.in_(unique_ids),
                 InventoryBatch.status == "active",
@@ -222,7 +230,7 @@ def compare_wsm(
                 Product.is_active.is_(True),
                 Store.is_active.is_(True),
             )
-        ).all()
+        ).unique().all()
     )
 
     if len(batches) < 2:
@@ -270,7 +278,7 @@ def compare_wsm(
             hours_left=hrs_rounded,
             normalized=norm,
             explanation=_build_explanation(norm, disc_pct, hrs_rounded),
-            batch=BatchResponse.model_validate(batch),
+            batch=serialize_batch_response(batch),
         )
         scored.append((item.score, -price, item))
 

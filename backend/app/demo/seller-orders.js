@@ -1,22 +1,28 @@
-const pageSize = 50;
-const statusLabels = {
-  reserved: "Брондалған",
-  accepted: "Расталған",
-  rejected: "Қабылданбаған",
-  ready: "Дайын",
-  completed: "Аяқталған",
-  cancelled: "Бас тартылған",
-  expired: "Мерзімі өткен",
-};
+import {
+  formatDate,
+  formatMoney,
+  formatQty,
+  fulfillmentLabel,
+  orderStatusLabel,
+  paymentMethodLabel,
+  paymentStatusLabel,
+  t,
+  unitLabel,
+} from "./i18n.js";
 
-export function createSellerOrders({ api, setFeedback, money, quantity, date, createElement }) {
+const PAGE_SIZE = 50;
+
+export function createSellerOrders({ api, setFeedback, errorText, createElement }) {
   const list = document.getElementById("seller-orders-list");
   const state = document.getElementById("seller-orders-state");
   const actionFeedback = document.getElementById("seller-orders-action-feedback");
   const refresh = document.getElementById("seller-orders-refresh");
   const more = document.getElementById("seller-orders-more");
-  const confirmations = new Map();
+  const filterBar = document.getElementById("seller-orders-filters");
+
+  const inFlight = new Map();
   let orders = [];
+  let statusFilter = "";
   let offset = 0;
   let hasMore = false;
   let generation = 0;
@@ -24,54 +30,136 @@ export function createSellerOrders({ api, setFeedback, money, quantity, date, cr
 
   function updateControls() {
     const loading = Boolean(listRequest);
-    list.setAttribute("aria-busy", String(loading));
-    refresh.disabled = loading;
-    more.hidden = !hasMore;
-    more.disabled = loading;
+    list?.setAttribute("aria-busy", String(loading));
+    if (refresh) refresh.disabled = loading;
+    if (more) {
+      more.hidden = !hasMore;
+      more.disabled = loading;
+    }
   }
 
   function render() {
-    list.replaceChildren(...orders.map((order) => {
-      const number = order.id.slice(0, 8);
-      const currency = order.currency === "KZT" ? "₸" : order.currency;
-      const card = createElement("li", "seller-order");
-      const heading = createElement("div", "seller-order-heading");
-      const status = createElement("span", "seller-order-status", statusLabels[order.status] || order.status);
-      status.dataset.status = order.status;
-      heading.append(createElement("h3", "", `Тапсырыс №${number}`), status);
+    if (!list) return;
+    list.replaceChildren(
+      ...orders.map((order) => {
+        const code = `OB-${order.id.slice(0, 8).toUpperCase()}`;
+        const card = createElement("li", "seller-order");
 
-      const meta = createElement("p", "seller-order-meta", `${date.format(new Date(order.created_at))} · Жалпы сома: ${money.format(order.total_amount)} ${currency}`);
-      const items = createElement("ul", "seller-order-items");
-      items.setAttribute("aria-label", "Тапсырыс құрамындағы партиялар");
-      for (const item of order.items) {
-        items.append(createElement("li", "", `Партия №${item.batch_id.slice(0, 8)} · Саны: ${quantity.format(item.quantity)} · Бірлік бағасы: ${money.format(item.unit_price)} ${currency}`));
-      }
-      card.append(heading, meta, items);
+        const heading = createElement("div", "seller-order-heading");
+        const titleWrap = createElement("div", "order-title-group");
+        titleWrap.append(
+          createElement("strong", "pickup-code-sm", code),
+          createElement("h3", "", `${formatMoney(order.total_amount)} ₸`),
+        );
+        const badges = createElement("div", "order-badges");
+        const statusEl = createElement("span", "seller-order-status", orderStatusLabel(order.status));
+        statusEl.dataset.status = order.status;
+        const payEl = createElement("span", "pay-status-badge", paymentStatusLabel(order.payment_status));
+        payEl.dataset.payStatus = order.payment_status;
+        badges.append(statusEl, payEl);
+        heading.append(titleWrap, badges);
 
-      if (order.status === "reserved") {
-        const footer = createElement("div", "seller-order-footer");
-        const button = createElement("button", "button button-primary button-small", "Растау");
-        button.type = "button";
-        button.disabled = confirmations.has(order.id);
-        button.setAttribute("aria-label", `Растау, тапсырыс №${number}`);
-        button.addEventListener("click", () => confirmOrder(order.id, button));
-        footer.append(button);
-        card.append(footer);
-      }
-      return card;
-    }));
+        const metaLine = [
+          formatDate(order.created_at),
+          fulfillmentLabel(order.fulfillment_method),
+          paymentMethodLabel(order.payment_method),
+          Number(order.delivery_fee) > 0
+            ? t("confirm_delivery_fee", { amount: formatMoney(order.delivery_fee) })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const meta = createElement("p", "seller-order-meta", metaLine);
+
+        const buyerParts = [order.buyer_name, order.buyer_email, order.buyer_phone || order.delivery_phone].filter(Boolean);
+        const buyerEl = buyerParts.length
+          ? createElement("p", "seller-order-meta", t("seller_order_buyer", { buyer: buyerParts.join(" · ") }))
+          : null;
+
+        const addrEl =
+          order.fulfillment_method === "delivery" && order.delivery_address
+            ? createElement(
+                "p",
+                "seller-order-address",
+                `📍 ${fulfillmentLabel("delivery")}: ${order.delivery_address}`,
+              )
+            : null;
+
+        const items = createElement("ul", "seller-order-items");
+        items.setAttribute("role", "list");
+        for (const item of order.items || []) {
+          items.append(
+            createElement(
+              "li",
+              "",
+              `${item.product_name} × ${formatQty(item.quantity)} ${unitLabel(item.unit)} — ${formatMoney(item.line_total)} ₸`,
+            ),
+          );
+        }
+
+        card.append(heading, meta);
+        if (buyerEl) card.append(buyerEl);
+        if (addrEl) card.append(addrEl);
+        card.append(items);
+
+        const actions = buildActions(order, code);
+        if (actions.length > 0) {
+          const footer = createElement("div", "seller-order-footer card-actions");
+          footer.append(...actions);
+          card.append(footer);
+        }
+
+        return card;
+      }),
+    );
+  }
+
+  function buildActions(order, code) {
+    const busy = inFlight.has(order.id);
+    const makeBtn = (label, cls, action) => {
+      const btn = createElement("button", `button ${cls} button-small`, label);
+      btn.type = "button";
+      btn.disabled = busy;
+      btn.addEventListener("click", () => transitionOrder(order.id, code, action, btn));
+      return btn;
+    };
+
+    if (order.status === "reserved") {
+      return [
+        makeBtn(t("seller_order_accept"), "button-primary", "accept"),
+        makeBtn(t("seller_order_reject"), "button-danger-outline", "reject"),
+      ];
+    }
+    if (order.status === "accepted") {
+      return [
+        makeBtn(t("seller_order_ready"), "button-outline", "ready"),
+        makeBtn(t("seller_order_complete"), "button-primary", "complete"),
+      ];
+    }
+    if (order.status === "ready") {
+      return [makeBtn(t("seller_order_complete"), "button-primary", "complete")];
+    }
+    return [];
   }
 
   async function load({ append = false } = {}) {
+    if (!list) return;
     if (append && (!hasMore || listRequest)) return;
     listRequest?.abort();
     const request = new AbortController();
     listRequest = request;
     const start = append ? offset : 0;
     updateControls();
-    setFeedback(state, orders.length ? "" : "Тапсырыстар жүктелуде…");
+    setFeedback(state, orders.length ? "" : t("buyer_orders_loading"));
+
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String(start),
+    });
+    if (statusFilter) params.set("status", statusFilter);
+
     try {
-      const page = await api(`/api/seller/orders?limit=${pageSize}&offset=${start}`, {
+      const page = await api(`/api/seller/orders?${params}`, {
         authorized: true,
         signal: request.signal,
       });
@@ -80,22 +168,12 @@ export function createSellerOrders({ api, setFeedback, money, quantity, date, cr
       for (const order of page) uniqueOrders.set(order.id, order);
       orders = [...uniqueOrders.values()];
       offset = start + page.length;
-      hasMore = page.length === pageSize;
+      hasMore = page.length === PAGE_SIZE;
       render();
-      setFeedback(state, orders.length ? "" : "Әзірге тапсырыстар жоқ.");
+      setFeedback(state, orders.length ? "" : t("seller_orders_empty"));
     } catch (error) {
-      if (listRequest !== request) return;
-      if (error.status === 404 || error.status === 403) {
-        orders = [];
-        offset = 0;
-        hasMore = false;
-        render();
-        setFeedback(state, error.status === 404
-          ? "Тапсырыстар бөлімі әлі қосылмаған."
-          : "Тапсырыстарды көруге рұқсатыңыз жоқ.", "error");
-      } else if (error.status !== 401 && error.name !== "AbortError") {
-        setFeedback(state, "Тапсырыстар жүктелмеді. Қайта көріңіз.", "error");
-      }
+      if (listRequest !== request || error.name === "AbortError") return;
+      setFeedback(state, errorText(error), "error");
     } finally {
       if (listRequest === request) {
         listRequest = null;
@@ -104,42 +182,36 @@ export function createSellerOrders({ api, setFeedback, money, quantity, date, cr
     }
   }
 
-  async function confirmOrder(id, button) {
-    if (confirmations.has(id) || !orders.some((order) => order.id === id && order.status === "reserved")) return;
+  async function transitionOrder(id, code, action, button) {
+    if (inFlight.has(id)) return;
     const session = generation;
     const request = new AbortController();
-    const hadFocus = document.activeElement === button;
-    confirmations.set(id, request);
+    inFlight.set(id, request);
     button.disabled = true;
-    setFeedback(actionFeedback, "Тапсырыс расталуда…");
+    setFeedback(actionFeedback);
     try {
-      const response = await api(`/api/seller/orders/${encodeURIComponent(id)}/accept`, {
+      const res = await api(`/api/seller/orders/${encodeURIComponent(id)}/${action}`, {
         method: "PATCH",
         authorized: true,
         signal: request.signal,
       });
       if (generation !== session) return;
-      if (response.id !== id || response.status !== "accepted") {
-        setFeedback(actionFeedback, "Растау нәтижесі белгісіз. Тапсырыстар тізімі жаңартылады.", "error");
-      } else {
-        orders = orders.map((order) => order.id === id ? { ...order, status: response.status } : order);
-        render();
-        setFeedback(actionFeedback, `№${id.slice(0, 8)} тапсырысы расталды.`, "success");
-      }
+      orders = orders.map((o) => (o.id === id ? { ...o, status: res.status } : o));
+      render();
+      setFeedback(
+        actionFeedback,
+        t("seller_order_updated", { code, status: orderStatusLabel(res.status) }),
+        "success",
+      );
       void load();
     } catch (error) {
-      if (generation !== session || error.status === 401 || error.name === "AbortError") return;
-      if (error.status === 404 || error.status === 409) {
-        setFeedback(actionFeedback, "Бұл тапсырыстың күйі өзгерген. Тапсырыстар тізімі жаңартылады.", "error");
-      } else {
-        setFeedback(actionFeedback, "Растау нәтижесі белгісіз. Тапсырыстар тізімі жаңартылады.", "error");
-      }
+      if (generation !== session || error.name === "AbortError") return;
+      setFeedback(actionFeedback, errorText(error), "error");
       void load();
     } finally {
-      if (confirmations.get(id) === request) {
-        confirmations.delete(id);
+      if (inFlight.get(id) === request) {
+        inFlight.delete(id);
         render();
-        if (hadFocus && document.activeElement === document.body) actionFeedback.focus();
       }
     }
   }
@@ -148,8 +220,8 @@ export function createSellerOrders({ api, setFeedback, money, quantity, date, cr
     generation += 1;
     listRequest?.abort();
     listRequest = null;
-    for (const request of confirmations.values()) request.abort();
-    confirmations.clear();
+    for (const req of inFlight.values()) req.abort();
+    inFlight.clear();
     orders = [];
     offset = 0;
     hasMore = false;
@@ -159,10 +231,23 @@ export function createSellerOrders({ api, setFeedback, money, quantity, date, cr
     setFeedback(actionFeedback);
   }
 
-  refresh.addEventListener("click", () => {
+  filterBar?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-seller-order-status]");
+    if (!btn) return;
+    statusFilter = btn.dataset.sellerOrderStatus || "";
+    filterBar.querySelectorAll("[data-seller-order-status]").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+    orders = [];
+    offset = 0;
+    void load();
+  });
+
+  refresh?.addEventListener("click", () => {
     setFeedback(actionFeedback);
     void load();
   });
-  more.addEventListener("click", () => load({ append: true }));
-  return { load, reset };
+  more?.addEventListener("click", () => load({ append: true }));
+
+  return { load, reset, render };
 }

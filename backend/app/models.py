@@ -33,6 +33,10 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default='buyer', server_default='buyer')
+    full_name: Mapped[str | None] = mapped_column(String(160))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    default_delivery_address: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text('true'))
     created_at: Mapped[datetime] = created_timestamp()
     store: Mapped['Store | None'] = relationship(back_populates='owner', uselist=False)
     favorites: Mapped[list['Favorite']] = relationship(back_populates='user', cascade='all, delete-orphan')
@@ -44,15 +48,23 @@ class Store(Base):
     __tablename__ = 'stores'
     __table_args__ = (
         UniqueConstraint('owner_user_id', name='uq_stores_owner_user_id'),
+        CheckConstraint(
+            "store_type IN ('restaurant', 'cafe', 'bakery', 'supermarket', 'grocery', 'pastry')",
+            name='ck_stores_store_type',
+        ),
         Index('ix_stores_city_is_active', 'city', 'is_active'),
+        Index('ix_stores_type_city_active', 'store_type', 'city', 'is_active'),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     owner_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
+    store_type: Mapped[str] = mapped_column(String(32), nullable=False, default='grocery', server_default='grocery')
     description: Mapped[str | None] = mapped_column(Text)
     address: Mapped[str] = mapped_column(Text, nullable=False)
     city: Mapped[str] = mapped_column(String(120), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(32))
+    working_hours: Mapped[str | None] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text('true'))
     created_at: Mapped[datetime] = created_timestamp()
     updated_at: Mapped[datetime] = updated_timestamp()
@@ -174,7 +186,10 @@ class Order(Base):
         CheckConstraint("fulfillment_method IN ('pickup', 'delivery')", name='ck_orders_fulfillment_method'),
         CheckConstraint("(fulfillment_method = 'pickup') OR (delivery_address IS NOT NULL AND length(trim(delivery_address)) > 0)", name='ck_orders_delivery_address'),
         CheckConstraint('total_amount >= 0', name='ck_orders_total_amount_nonnegative'),
+        CheckConstraint('delivery_fee >= 0', name='ck_orders_delivery_fee_nonnegative'),
         CheckConstraint("currency = 'KZT'", name='ck_orders_currency_kzt'),
+        CheckConstraint("payment_method IN ('pay_on_pickup', 'card_sandbox', 'kaspi_qr_sandbox')", name='ck_orders_payment_method'),
+        CheckConstraint("payment_status IN ('unpaid', 'paid_sandbox', 'paid', 'refunded')", name='ck_orders_payment_status'),
         Index('ix_orders_buyer_created_at', 'buyer_user_id', text('created_at DESC')),
         Index('ix_orders_store_status_created_at', 'store_id', 'status', 'created_at'),
         Index('ix_orders_status_reservation_expires_at', 'status', 'reservation_expires_at'),
@@ -187,8 +202,14 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default='reserved', server_default='reserved')
     fulfillment_method: Mapped[str] = mapped_column(String(12), nullable=False)
     delivery_address: Mapped[str | None] = mapped_column(Text)
+    delivery_phone: Mapped[str | None] = mapped_column(String(32))
+    delivery_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=Decimal('0.00'), server_default='0')
     total_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default='KZT', server_default='KZT')
+    payment_method: Mapped[str] = mapped_column(String(24), nullable=False, default='pay_on_pickup', server_default='pay_on_pickup')
+    payment_status: Mapped[str] = mapped_column(String(24), nullable=False, default='unpaid', server_default='unpaid')
+    payment_reference: Mapped[str | None] = mapped_column(String(64))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reservation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_timestamp()
     updated_at: Mapped[datetime] = updated_timestamp()

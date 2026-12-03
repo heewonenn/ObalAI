@@ -11,27 +11,68 @@ from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from .database import get_db
 from .dependencies import require_seller
-from .models import InventoryBatch, PriceHistory, Product, Store, User
+from .models import Category, InventoryBatch, OrderItem, PriceHistory, Product, Store, User
 
 
 router = APIRouter(prefix="/api")
+
+StoreType = Literal["restaurant", "cafe", "bakery", "supermarket", "grocery", "pastry"]
+UnitType = Literal["piece", "kg", "portion"]
+
+
+def _validate_image_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith(("/static/", "https://", "http://")):
+        return cleaned
+    raise ValueError("image_url must start with /static/, https://, or http://")
+
+
+class CategoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    slug: str
 
 
 class StoreCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=160)
+    store_type: StoreType = "restaurant"
     address: str = Field(min_length=1, max_length=500)
     city: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
+    phone: str | None = Field(default=None, max_length=32)
+    working_hours: str | None = Field(default=None, max_length=120)
+
+
+class StoreUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    store_type: StoreType | None = None
+    address: str | None = Field(default=None, min_length=1, max_length=500)
+    city: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    phone: str | None = Field(default=None, max_length=32)
+    working_hours: str | None = Field(default=None, max_length=120)
+    is_active: bool | None = None
 
 
 class StoreSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
+    store_type: StoreType = "grocery"
     address: str
     city: str
+    phone: str | None = None
+    working_hours: str | None = None
 
 
 class StoreResponse(StoreSummary):
@@ -44,16 +85,27 @@ class ProductCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=180)
-    unit: Literal["piece", "kg", "portion"] = "piece"
+    unit: UnitType = "portion"
     description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=1000)
+    category_slug: str | None = Field(default=None, max_length=140)
+    category_id: UUID | None = None
+
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, value: str | None) -> str | None:
+        return _validate_image_url(value)
 
 
 class ProductSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
-    unit: Literal["piece", "kg", "portion"]
+    unit: UnitType
     description: str | None
+    image_url: str | None = None
+    category_slug: str | None = None
+    category_name: str | None = None
 
 
 class BatchCreate(BaseModel):
@@ -80,9 +132,7 @@ class BatchCreate(BaseModel):
 
 
 class BatchResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    batch_id: UUID = Field(validation_alias="id")
+    batch_id: UUID
     store_id: UUID
     product_id: UUID
     product: ProductSummary
@@ -95,9 +145,7 @@ class BatchResponse(BaseModel):
 
 
 class SellerBatchResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    batch_id: UUID = Field(validation_alias="id")
+    batch_id: UUID
     product_id: UUID
     product: ProductSummary
     quantity_total: Decimal
@@ -112,16 +160,110 @@ class SellerBatchResponse(BaseModel):
 
 
 class SellerBatchUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     status: Literal["active", "paused"] | None = None
+    regular_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     discount_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    quantity_available: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=3)
+    expires_at: AwareDatetime | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=180)
+    description: str | None = Field(default=None, max_length=2000)
+    unit: UnitType | None = None
+    image_url: str | None = Field(default=None, max_length=1000)
+    category_slug: str | None = Field(default=None, max_length=140)
+
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, value: str | None) -> str | None:
+        return _validate_image_url(value)
 
     @model_validator(mode="after")
     def require_a_change(self) -> "SellerBatchUpdate":
-        if self.status is None and self.discount_price is None:
-            raise ValueError("Provide status or discount_price")
+        fields = (
+            self.status,
+            self.regular_price,
+            self.discount_price,
+            self.quantity_available,
+            self.expires_at,
+            self.name,
+            self.description,
+            self.unit,
+            self.image_url,
+            self.category_slug,
+        )
+        if all(f is None for f in fields):
+            raise ValueError("Provide at least one field to update")
         return self
+
+
+class BatchDeleteResponse(BaseModel):
+    batch_id: UUID
+    deleted: bool
+    archived: bool
+
+
+def serialize_product_summary(product: Product) -> ProductSummary:
+    cat = product.category
+    return ProductSummary(
+        name=product.name,
+        unit=product.unit,
+        description=product.description,
+        image_url=product.image_url,
+        category_slug=cat.slug if cat else None,
+        category_name=cat.name if cat else None,
+    )
+
+
+def serialize_batch_response(batch: InventoryBatch) -> BatchResponse:
+    return BatchResponse(
+        batch_id=batch.id,
+        store_id=batch.store_id,
+        product_id=batch.product_id,
+        product=serialize_product_summary(batch.product),
+        store=StoreSummary.model_validate(batch.store),
+        quantity_available=batch.quantity_available,
+        regular_price=batch.regular_price,
+        discount_price=batch.discount_price,
+        currency=batch.currency,
+        expires_at=batch.expires_at,
+    )
+
+
+def serialize_seller_batch_response(batch: InventoryBatch) -> SellerBatchResponse:
+    return SellerBatchResponse(
+        batch_id=batch.id,
+        product_id=batch.product_id,
+        product=serialize_product_summary(batch.product),
+        quantity_total=batch.quantity_total,
+        quantity_available=batch.quantity_available,
+        regular_price=batch.regular_price,
+        discount_price=batch.discount_price,
+        currency=batch.currency,
+        expires_at=batch.expires_at,
+        status=batch.status,
+        created_at=batch.created_at,
+        updated_at=batch.updated_at,
+    )
+
+
+def _resolve_category(db: Session, category_id: UUID | None, category_slug: str | None) -> Category | None:
+    if category_id is not None:
+        cat = db.get(Category, category_id)
+        if cat is None or not cat.is_active:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category_id")
+        return cat
+    if category_slug:
+        cat = db.scalar(select(Category).where(Category.slug == category_slug.strip().lower(), Category.is_active.is_(True)))
+        if cat is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category_slug")
+        return cat
+    return None
+
+
+@router.get("/categories", response_model=list[CategoryResponse], tags=["catalog"])
+def list_categories(db: Session = Depends(get_db)):
+    return db.scalars(select(Category).where(Category.is_active.is_(True)).order_by(Category.name.asc())).all()
 
 
 @router.get("/seller/store", response_model=StoreResponse, tags=["seller"])
@@ -146,8 +288,26 @@ def create_store(
         db.rollback()
         constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
         if constraint == "uq_stores_owner_user_id":
-            raise HTTPException(status_code=409, detail="Seller already has a store") from exc
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Seller already has a store") from exc
         raise
+    db.refresh(store)
+    return store
+
+
+@router.patch("/seller/store", response_model=StoreResponse, tags=["seller"])
+def update_store(
+    payload: StoreUpdate,
+    seller: User = Depends(require_seller),
+    db: Session = Depends(get_db),
+):
+    store = db.scalar(select(Store).where(Store.owner_user_id == seller.id))
+    if store is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seller has no store")
+    updates = payload.model_dump(exclude_unset=True)
+    for field_name, field_value in updates.items():
+        setattr(store, field_name, field_value)
+    db.commit()
+    db.refresh(store)
     return store
 
 
@@ -157,39 +317,66 @@ def publish_batch(
     seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
 ):
-    store = db.scalar(select(Store).where(Store.owner_user_id == seller.id, Store.is_active.is_(True)))
+    store = db.scalar(select(Store).where(Store.owner_user_id == seller.id))
     if store is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An active store is required")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Create a store before publishing batches")
+
+    category = _resolve_category(db, payload.product.category_id, payload.product.category_slug)
+    product = Product(
+        name=payload.product.name,
+        unit=payload.product.unit,
+        description=payload.product.description,
+        image_url=payload.product.image_url,
+        category_id=category.id if category else None,
+    )
+    db.add(product)
+    db.flush()
 
     batch = InventoryBatch(
-        store=store,
-        product=Product(**payload.product.model_dump()),
+        store_id=store.id,
+        product_id=product.id,
         quantity_total=payload.quantity,
         quantity_available=payload.quantity,
         regular_price=payload.regular_price,
         discount_price=payload.discount_price,
+        currency="KZT",
         expires_at=payload.expires_at,
+        status="active",
     )
     db.add(batch)
     db.commit()
-    db.refresh(batch)
-    return batch
+    loaded = db.scalar(
+        select(InventoryBatch)
+        .options(
+            selectinload(InventoryBatch.product).selectinload(Product.category),
+            selectinload(InventoryBatch.store),
+        )
+        .where(InventoryBatch.id == batch.id)
+    )
+    return serialize_batch_response(loaded)
 
 
 @router.get("/seller/batches", response_model=list[SellerBatchResponse], tags=["seller"])
 def list_seller_batches(
     seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
-) -> list[InventoryBatch]:
-    return list(
-        db.scalars(
-            select(InventoryBatch)
-            .join(InventoryBatch.store)
-            .options(selectinload(InventoryBatch.product))
-            .where(Store.owner_user_id == seller.id)
-            .order_by(InventoryBatch.created_at.desc(), InventoryBatch.id.desc())
-        ).all()
-    )
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    store = db.scalar(select(Store).where(Store.owner_user_id == seller.id))
+    if store is None:
+        return []
+
+    batches = db.scalars(
+        select(InventoryBatch)
+        .join(InventoryBatch.product)
+        .options(selectinload(InventoryBatch.product).selectinload(Product.category))
+        .where(InventoryBatch.store_id == store.id, Product.is_active.is_(True))
+        .order_by(InventoryBatch.created_at.desc(), InventoryBatch.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [serialize_seller_batch_response(batch) for batch in batches]
 
 
 @router.patch("/seller/batches/{batch_id}", response_model=SellerBatchResponse, tags=["seller"])
@@ -198,29 +385,34 @@ def update_seller_batch(
     payload: SellerBatchUpdate,
     seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
-) -> InventoryBatch:
+):
     batch = db.scalar(
         select(InventoryBatch)
         .join(InventoryBatch.store)
-        .options(selectinload(InventoryBatch.product))
+        .options(selectinload(InventoryBatch.product).selectinload(Product.category))
         .where(InventoryBatch.id == batch_id, Store.owner_user_id == seller.id)
         .with_for_update(of=InventoryBatch)
     )
     if batch is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
 
-    if payload.status is not None:
-        if payload.status == "paused" and batch.status != "active":
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only active batches can be paused")
-        if payload.status == "active" and batch.status != "paused":
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only paused batches can be activated")
-        batch.status = payload.status
+    now = datetime.now(timezone.utc)
+    if payload.expires_at is not None:
+        if payload.expires_at <= now:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="expires_at must be in the future",
+            )
+        batch.expires_at = payload.expires_at
+
+    if payload.regular_price is not None:
+        batch.regular_price = payload.regular_price
 
     if payload.discount_price is not None:
         if payload.discount_price > batch.regular_price:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Discount price must not exceed regular price",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="discount_price must not exceed regular_price",
             )
         if payload.discount_price != batch.discount_price:
             db.add(
@@ -232,18 +424,104 @@ def update_seller_batch(
                 )
             )
             batch.discount_price = payload.discount_price
+    elif batch.discount_price > batch.regular_price:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="regular_price cannot be lower than current discount_price",
+        )
+
+    if payload.quantity_available is not None:
+        if payload.quantity_available > batch.quantity_total:
+            batch.quantity_total = payload.quantity_available
+        batch.quantity_available = payload.quantity_available
+        if batch.quantity_available == 0 and batch.status == "active":
+            batch.status = "sold_out"
+        elif batch.quantity_available > 0 and batch.status == "sold_out" and batch.expires_at > now:
+            batch.status = "active"
+
+    if payload.status is not None:
+        if payload.status == "paused":
+            if batch.status != "active":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only active batches can be paused",
+                )
+            batch.status = "paused"
+        elif payload.status == "active":
+            if batch.status != "paused":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only paused batches can be resumed",
+                )
+            if batch.quantity_available <= 0 or batch.expires_at <= now:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Sold-out or expired batches cannot be resumed",
+                )
+            batch.status = "active"
+
+    if payload.name is not None:
+        batch.product.name = payload.name
+    if payload.description is not None:
+        batch.product.description = payload.description
+    if payload.unit is not None:
+        batch.product.unit = payload.unit
+    if payload.image_url is not None:
+        batch.product.image_url = payload.image_url
+    if payload.category_slug is not None:
+        cat = _resolve_category(db, None, payload.category_slug)
+        batch.product.category_id = cat.id if cat else None
 
     db.commit()
-    db.refresh(batch)
-    return batch
+    loaded = db.scalar(
+        select(InventoryBatch)
+        .options(selectinload(InventoryBatch.product).selectinload(Product.category))
+        .where(InventoryBatch.id == batch.id)
+    )
+    return serialize_seller_batch_response(loaded)
+
+
+@router.delete("/seller/batches/{batch_id}", response_model=BatchDeleteResponse, tags=["seller"])
+def delete_seller_batch(
+    batch_id: UUID,
+    seller: User = Depends(require_seller),
+    db: Session = Depends(get_db),
+):
+    batch = db.scalar(
+        select(InventoryBatch)
+        .join(InventoryBatch.store)
+        .options(selectinload(InventoryBatch.product))
+        .where(InventoryBatch.id == batch_id, Store.owner_user_id == seller.id)
+        .with_for_update(of=InventoryBatch)
+    )
+    if batch is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
+
+    has_orders = db.scalar(select(OrderItem.id).where(OrderItem.batch_id == batch.id).limit(1)) is not None
+    has_history = db.scalar(select(PriceHistory.id).where(PriceHistory.batch_id == batch.id).limit(1)) is not None
+
+    if has_orders or has_history:
+        batch.status = "paused"
+        batch.product.is_active = False
+        db.commit()
+        return BatchDeleteResponse(batch_id=batch_id, deleted=False, archived=True)
+
+    product = batch.product
+    db.delete(batch)
+    db.flush()
+    db.delete(product)
+    db.commit()
+    return BatchDeleteResponse(batch_id=batch_id, deleted=True, archived=False)
 
 
 @router.get("/catalog", response_model=list[BatchResponse], tags=["catalog"])
 def list_catalog(
     db: Session = Depends(get_db),
-    q: str | None = Query(default=None, max_length=180, description="Search by product name"),
+    q: str | None = Query(default=None, max_length=180, description="Search by product or store name"),
     city: str | None = Query(default=None, max_length=120, description="Filter by store city"),
-    unit: Literal["piece", "kg", "portion"] | None = Query(default=None, description="Filter by unit"),
+    store_type: StoreType | None = Query(default=None, description="Filter by venue type"),
+    category: str | None = Query(default=None, max_length=140, description="Filter by category slug"),
+    unit: UnitType | None = Query(default=None, description="Filter by unit"),
     max_price: Decimal | None = Query(default=None, ge=0, description="Maximum discount price in KZT"),
     min_discount: int | None = Query(default=None, ge=0, le=100, description="Minimum discount percentage"),
     sort: Literal["expires_asc", "price_asc", "price_desc", "discount_desc"] = Query(
@@ -257,7 +535,11 @@ def list_catalog(
         select(InventoryBatch)
         .join(InventoryBatch.product)
         .join(InventoryBatch.store)
-        .options(contains_eager(InventoryBatch.product), contains_eager(InventoryBatch.store))
+        .outerjoin(Product.category)
+        .options(
+            contains_eager(InventoryBatch.product).contains_eager(Product.category),
+            contains_eager(InventoryBatch.store),
+        )
         .where(
             InventoryBatch.status == "active",
             InventoryBatch.quantity_available > 0,
@@ -268,10 +550,18 @@ def list_catalog(
     )
     search = q.strip() if q else ""
     if search:
-        query = query.where(Product.name.icontains(search, autoescape=True))
+        query = query.where(
+            Product.name.icontains(search, autoescape=True)
+            | Store.name.icontains(search, autoescape=True)
+            | Product.description.icontains(search, autoescape=True)
+        )
     city_filter = city.strip() if city else ""
     if city_filter:
         query = query.where(Store.city.icontains(city_filter, autoescape=True))
+    if store_type is not None:
+        query = query.where(Store.store_type == store_type)
+    if category:
+        query = query.where(Category.slug == category.strip().lower())
     if unit is not None:
         query = query.where(Product.unit == unit)
     if max_price is not None:
@@ -300,7 +590,8 @@ def list_catalog(
         order_by = (InventoryBatch.expires_at.asc(), InventoryBatch.id.asc())
 
     query = query.order_by(*order_by).offset(offset).limit(limit)
-    return db.scalars(query).all()
+    batches = db.scalars(query).unique().all()
+    return [serialize_batch_response(b) for b in batches]
 
 
 @router.get("/catalog/{batch_id}", response_model=BatchResponse, tags=["catalog"])
@@ -309,7 +600,11 @@ def get_catalog_batch(batch_id: UUID, db: Session = Depends(get_db)):
         select(InventoryBatch)
         .join(InventoryBatch.product)
         .join(InventoryBatch.store)
-        .options(contains_eager(InventoryBatch.product), contains_eager(InventoryBatch.store))
+        .outerjoin(Product.category)
+        .options(
+            contains_eager(InventoryBatch.product).contains_eager(Product.category),
+            contains_eager(InventoryBatch.store),
+        )
         .where(
             InventoryBatch.id == batch_id,
             InventoryBatch.status == "active",
@@ -321,4 +616,4 @@ def get_catalog_batch(batch_id: UUID, db: Session = Depends(get_db)):
     )
     if batch is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
-    return batch
+    return serialize_batch_response(batch)

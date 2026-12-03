@@ -29,6 +29,15 @@ class SellerOrderResponse(BaseModel):
     id: UUID
     status: str
     created_at: datetime
+    fulfillment_method: Literal["pickup", "delivery"] = "pickup"
+    delivery_address: str | None = None
+    delivery_phone: str | None = None
+    delivery_fee: Decimal = Decimal("0.00")
+    payment_method: str = "pay_on_pickup"
+    payment_status: str = "unpaid"
+    buyer_email: str | None = None
+    buyer_name: str | None = None
+    buyer_phone: str | None = None
     total_amount: Decimal
     currency: Literal["KZT"]
     items: list[SellerOrderItemResponse]
@@ -40,10 +49,20 @@ class SellerOrderStatusResponse(BaseModel):
 
 
 def serialize_seller_order(order: Order) -> SellerOrderResponse:
+    buyer = order.buyer
     return SellerOrderResponse(
         id=order.id,
         status=order.status,
         created_at=order.created_at,
+        fulfillment_method=order.fulfillment_method,
+        delivery_address=order.delivery_address,
+        delivery_phone=order.delivery_phone,
+        delivery_fee=order.delivery_fee,
+        payment_method=order.payment_method,
+        payment_status=order.payment_status,
+        buyer_email=buyer.email if buyer else None,
+        buyer_name=buyer.full_name if buyer else None,
+        buyer_phone=order.delivery_phone or (buyer.phone if buyer else None),
         total_amount=order.total_amount,
         currency=order.currency,
         items=[
@@ -77,6 +96,7 @@ def locked_seller_order(order_id: UUID, seller: User, db: Session) -> Order:
 def list_seller_orders(
     seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
+    status_filter: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> list[SellerOrderResponse]:
@@ -84,15 +104,16 @@ def list_seller_orders(
         select(Order)
         .join(Order.store)
         .options(
+            selectinload(Order.buyer),
             selectinload(Order.items)
             .selectinload(OrderItem.batch)
             .selectinload(InventoryBatch.product),
         )
         .where(Store.owner_user_id == seller.id)
-        .order_by(Order.created_at.desc(), Order.id.desc())
-        .offset(offset)
-        .limit(limit)
     )
+    if status_filter:
+        query = query.where(Order.status == status_filter.strip().lower())
+    query = query.order_by(Order.created_at.desc(), Order.id.desc()).offset(offset).limit(limit)
     return [serialize_seller_order(order) for order in db.scalars(query).all()]
 
 
@@ -149,6 +170,8 @@ def reject_seller_order(
             batch.status = "active" if batch.expires_at > datetime.now(timezone.utc) else "expired"
 
     order.status = "rejected"
+    if order.payment_status == "paid_sandbox":
+        order.payment_status = "refunded"
     db.commit()
     return SellerOrderStatusResponse(id=order.id, status="rejected")
 
@@ -183,5 +206,8 @@ def complete_seller_order(
             detail="Only accepted or ready orders can be completed",
         )
     order.status = "completed"
+    if order.payment_method == "pay_on_pickup" and order.payment_status == "unpaid":
+        order.payment_status = "paid"
+        order.paid_at = datetime.now(timezone.utc)
     db.commit()
     return SellerOrderStatusResponse(id=order.id, status="completed")

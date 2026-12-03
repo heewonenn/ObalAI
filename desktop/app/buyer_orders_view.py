@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -19,9 +21,15 @@ from .formatting import (
     format_datetime,
     format_money,
     format_quantity,
+    fulfillment_label,
     order_status_label,
+    payment_method_label,
+    payment_status_label,
+    store_type_label,
+    to_decimal,
     unit_label,
 )
+from .i18n import t
 from .widgets import FeedbackBanner, FormSymbol, SiteFooter, repolish
 
 
@@ -29,7 +37,7 @@ ORDERS_PAGE_SIZE = 50
 
 
 class BuyerOrdersView(QWidget):
-    """Authenticated buyer's real reservation and order history."""
+    """Authenticated buyer's order history with fulfillment, payment badges, and Cancel action."""
 
     def __init__(
         self,
@@ -46,6 +54,7 @@ class BuyerOrdersView(QWidget):
         self.orders: list[dict[str, Any]] = []
         self.orders_offset = 0
         self.orders_has_more = False
+        self.cancelling_ids: set[str] = set()
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -55,6 +64,7 @@ class BuyerOrdersView(QWidget):
         page = QWidget()
         page_wrap = QHBoxLayout(page)
         page_wrap.setContentsMargins(32, 24, 32, 24)
+        page_wrap.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         content = QWidget()
         content.setMaximumWidth(1160)
@@ -62,19 +72,20 @@ class BuyerOrdersView(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(18)
 
+        self.back_btn: QPushButton | None = None
         if self.on_back_to_catalog is not None:
-            back_btn = QPushButton("← Каталогқа оралу")
-            back_btn.setProperty("variant", "link")
-            back_btn.clicked.connect(self.on_back_to_catalog)
-            root.addWidget(back_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.back_btn = QPushButton(t("back_to_catalog"))
+            self.back_btn.setProperty("variant", "link")
+            self.back_btn.clicked.connect(self.on_back_to_catalog)
+            root.addWidget(self.back_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
-        heading = QLabel("Тапсырыстарым")
-        heading.setObjectName("pageTitle")
-        subtitle = QLabel("Броньдарыңыз бен тапсырыстарыңыздың өзекті күйін осы жерден қадағалаңыз.")
-        subtitle.setObjectName("mutedText")
-        subtitle.setWordWrap(True)
-        root.addWidget(heading)
-        root.addWidget(subtitle)
+        self.heading = QLabel(t("orders_title"))
+        self.heading.setObjectName("pageTitle")
+        self.subtitle = QLabel(t("orders_subtitle"))
+        self.subtitle.setObjectName("mutedText")
+        self.subtitle.setWordWrap(True)
+        root.addWidget(self.heading)
+        root.addWidget(self.subtitle)
 
         self.gate_card = QFrame()
         self.gate_card.setObjectName("surfaceCard")
@@ -83,21 +94,21 @@ class BuyerOrdersView(QWidget):
         gate_layout.setContentsMargins(26, 24, 26, 24)
         gate_layout.setSpacing(12)
         gate_layout.addWidget(FormSymbol("↗"))
-        gate_title = QLabel("Сатып алушы аккаунты")
-        gate_title.setObjectName("sectionTitle")
-        self.gate_message = QLabel("Тапсырыстарды көру үшін сатып алушы ретінде кіріңіз.")
+        self.gate_title = QLabel(t("orders_gate_title"))
+        self.gate_title.setObjectName("sectionTitle")
+        self.gate_message = QLabel(t("orders_gate_guest"))
         self.gate_message.setObjectName("mutedText")
         self.gate_message.setWordWrap(True)
         gate_buttons = QHBoxLayout()
-        self.gate_login_btn = QPushButton("Кіру")
+        self.gate_login_btn = QPushButton(t("auth_submit_login"))
         self.gate_login_btn.setProperty("variant", "primary")
         self.gate_login_btn.clicked.connect(lambda: self.on_request_auth("login", "buyer"))
-        self.gate_register_btn = QPushButton("Сатып алушы болып тіркелу")
+        self.gate_register_btn = QPushButton(t("checkout_guest_register"))
         self.gate_register_btn.clicked.connect(lambda: self.on_request_auth("register", "buyer"))
         gate_buttons.addWidget(self.gate_login_btn)
         gate_buttons.addWidget(self.gate_register_btn)
         gate_buttons.addStretch(1)
-        gate_layout.addWidget(gate_title)
+        gate_layout.addWidget(self.gate_title)
         gate_layout.addWidget(self.gate_message)
         gate_layout.addLayout(gate_buttons)
         root.addWidget(self.gate_card)
@@ -113,28 +124,32 @@ class BuyerOrdersView(QWidget):
         orders_layout.setContentsMargins(20, 18, 20, 18)
         orders_layout.setSpacing(12)
         header = QHBoxLayout()
-        title = QLabel("Менің броньдарым")
-        title.setObjectName("sectionTitle")
-        self.refresh_btn = QPushButton("Жаңарту")
+        self.section_title = QLabel(t("orders_section_title"))
+        self.section_title.setObjectName("sectionTitle")
+        self.refresh_btn = QPushButton(t("refresh"))
         self.refresh_btn.clicked.connect(lambda: self.load_orders(append=False))
-        header.addWidget(title)
+        header.addWidget(self.section_title)
         header.addStretch(1)
         header.addWidget(self.refresh_btn)
         orders_layout.addLayout(header)
 
         self.state = FeedbackBanner()
+        self.action_feedback = FeedbackBanner()
         orders_layout.addWidget(self.state)
+        orders_layout.addWidget(self.action_feedback)
         self.orders_container = QVBoxLayout()
         self.orders_container.setSpacing(10)
         orders_layout.addLayout(self.orders_container)
-        self.more_btn = QPushButton("Тағы көрсету")
+        self.more_btn = QPushButton(t("show_more"))
         self.more_btn.setVisible(False)
         self.more_btn.clicked.connect(lambda: self.load_orders(append=True))
         orders_layout.addWidget(self.more_btn, alignment=Qt.AlignmentFlag.AlignLeft)
         workspace_layout.addWidget(orders_card)
         root.addWidget(self.workspace)
-        root.addStretch(1)
-        root.addWidget(SiteFooter())
+
+        self.footer = SiteFooter()
+        root.addWidget(self.footer)
+        root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
 
         page_wrap.addStretch(1)
         page_wrap.addWidget(content, stretch=100)
@@ -142,11 +157,27 @@ class BuyerOrdersView(QWidget):
         scroll.setWidget(page)
         outer.addWidget(scroll)
 
+    def retranslate_ui(self) -> None:
+        if self.back_btn is not None:
+            self.back_btn.setText(t("back_to_catalog"))
+        self.heading.setText(t("orders_title"))
+        self.subtitle.setText(t("orders_subtitle"))
+        self.gate_title.setText(t("orders_gate_title"))
+        self.gate_register_btn.setText(t("checkout_guest_register"))
+        self.section_title.setText(t("orders_section_title"))
+        self.refresh_btn.setText(t("refresh"))
+        self.more_btn.setText(t("show_more"))
+        self.footer.retranslate_ui()
+        if self.orders:
+            self._render_orders()
+
     def reset_state(self) -> None:
         self.orders = []
         self.orders_offset = 0
         self.orders_has_more = False
+        self.cancelling_ids.clear()
         self.state.clear()
+        self.action_feedback.clear()
         self._clear_order_widgets()
 
     def refresh(self) -> None:
@@ -156,11 +187,11 @@ class BuyerOrdersView(QWidget):
         self.workspace.setVisible(is_buyer)
         if not is_buyer:
             if user is not None:
-                self.gate_message.setText("Тапсырыстарды көру үшін сатып алушы аккаунтымен кіріңіз.")
-                self.gate_login_btn.setText("Сатып алушы ретінде кіру")
+                self.gate_message.setText(t("orders_gate_wrong_role"))
+                self.gate_login_btn.setText(t("card_switch_buyer"))
             else:
-                self.gate_message.setText("Тапсырыстарды көру үшін сатып алушы ретінде кіріңіз.")
-                self.gate_login_btn.setText("Кіру")
+                self.gate_message.setText(t("orders_gate_guest"))
+                self.gate_login_btn.setText(t("auth_submit_login"))
             return
         self.load_orders(append=False)
 
@@ -180,7 +211,7 @@ class BuyerOrdersView(QWidget):
         self.refresh_btn.setDisabled(True)
         self.more_btn.setDisabled(True)
         if not self.orders or not append:
-            self.state.set_message("Тапсырыстар жүктелуде…", "")
+            self.state.set_message(t("orders_loading"), "")
         try:
             page = self.api.list_buyer_orders(limit=ORDERS_PAGE_SIZE, offset=offset)
         except ApiError as exc:
@@ -199,7 +230,7 @@ class BuyerOrdersView(QWidget):
         if self.orders:
             self.state.clear()
         else:
-            self.state.set_message("Әзірге тапсырыстар жоқ.", "")
+            self.state.set_message(t("orders_empty"), "")
         self.refresh_btn.setDisabled(False)
         self.more_btn.setVisible(self.orders_has_more)
         self.more_btn.setDisabled(False)
@@ -215,42 +246,130 @@ class BuyerOrdersView(QWidget):
             layout.setSpacing(6)
 
             order_id = str(order["id"])
+            code = f"OB-{order_id[:8].upper()}"
             currency = order.get("currency", "KZT")
             status = order["status"]
+            pay_status = order.get("payment_status", "unpaid")
+            pay_method = order.get("payment_method", "pay_on_pickup")
+            fulfillment = order.get("fulfillment_method", "pickup")
+
             head = QHBoxLayout()
-            title = QLabel(f"Тапсырыс №{order_id[:8]}")
+            head.setSpacing(8)
+            title = QLabel(t("orders_card_title", code=code))
             title.setObjectName("productTitle")
+            head.addWidget(title)
+            head.addStretch(1)
+
+            pay_pill = QLabel(payment_status_label(pay_status))
+            pay_pill.setObjectName("paymentPill")
+            pay_pill.setProperty("payStatus", pay_status)
+            repolish(pay_pill)
+            head.addWidget(pay_pill)
+
             pill = QLabel(order_status_label(status))
             pill.setObjectName("statusPill")
             pill.setProperty("orderStatus", status)
             repolish(pill)
-            head.addWidget(title)
-            head.addStretch(1)
             head.addWidget(pill)
             layout.addLayout(head)
 
             store = order.get("store", {})
-            store_text = " · ".join(
-                value for value in (store.get("name"), store.get("city"), store.get("address")) if value
-            )
+            store_parts = [
+                store.get("name"),
+                store_type_label(store.get("store_type")) if store.get("store_type") else None,
+                store.get("city"),
+                store.get("address"),
+            ]
+            store_text = " · ".join(v for v in store_parts if v)
             if store_text:
                 store_label = QLabel(store_text)
                 store_label.setObjectName("mutedText")
                 store_label.setWordWrap(True)
                 layout.addWidget(store_label)
+
+            fulfill_parts = [
+                fulfillment_label(fulfillment),
+                payment_method_label(pay_method),
+            ]
+            if order.get("payment_reference"):
+                fulfill_parts.append(t("confirm_payment_ref", ref=order["payment_reference"]))
+            fulfill_lbl = QLabel(" · ".join(fulfill_parts))
+            fulfill_lbl.setObjectName("mutedText")
+            fulfill_lbl.setWordWrap(True)
+            layout.addWidget(fulfill_lbl)
+
+            if fulfillment == "delivery" and order.get("delivery_address"):
+                addr_str = order["delivery_address"]
+                if order.get("delivery_phone"):
+                    addr_str += f" · {order['delivery_phone']}"
+                addr_lbl = QLabel(f"📍 {addr_str}")
+                addr_lbl.setObjectName("mutedText")
+                addr_lbl.setWordWrap(True)
+                layout.addWidget(addr_lbl)
+
+            delivery_fee = to_decimal(order.get("delivery_fee", "0"))
+            fee_note = (
+                f" · {t('confirm_delivery_fee', fee=format_money(delivery_fee, currency))}"
+                if delivery_fee > Decimal("0")
+                else ""
+            )
             meta = QLabel(
                 f"{format_datetime(order['created_at'])} · "
-                f"Жалпы сома: {format_money(order['total_amount'], currency)}"
+                f"{t('checkout_total')} {format_money(order['total_amount'], currency)}{fee_note}"
             )
-            meta.setObjectName("mutedText")
+            meta.setStyleSheet("font-weight: 600;")
             layout.addWidget(meta)
+
             for item in order.get("items", []):
                 line = QLabel(
-                    f"• {item.get('product_name', 'Өнім')} · "
+                    f"• {item.get('product_name', '')} · "
                     f"{format_quantity(item['quantity'])} {unit_label(item.get('unit', 'piece'))} × "
                     f"{format_money(item['unit_price'], currency)} = "
                     f"{format_money(item['line_total'], currency)}"
                 )
                 line.setWordWrap(True)
                 layout.addWidget(line)
+
+            if status == "reserved":
+                cancel_btn = QPushButton(t("orders_cancel_btn"))
+                cancel_btn.setProperty("variant", "danger")
+                cancel_btn.setDisabled(order_id in self.cancelling_ids)
+                cancel_btn.clicked.connect(
+                    lambda _=False, oid=order_id, c=code: self._cancel_order(oid, c)
+                )
+                layout.addWidget(cancel_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+
             self.orders_container.addWidget(card)
+
+    def _cancel_order(self, order_id: str, code: str) -> None:
+        if order_id in self.cancelling_ids:
+            return
+        reply = QMessageBox.question(
+            self,
+            t("orders_cancel_confirm_title"),
+            t("orders_cancel_confirm_body", code=code),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        self.cancelling_ids.add(order_id)
+        self.action_feedback.clear()
+        self._render_orders()
+        try:
+            res = self.api.cancel_buyer_order(order_id)
+        except ApiError as exc:
+            self.cancelling_ids.discard(order_id)
+            self.action_feedback.set_message(translate_api_error(exc), "error")
+            self._render_orders()
+            return
+
+        self.cancelling_ids.discard(order_id)
+        for o in self.orders:
+            if str(o["id"]) == order_id:
+                o["status"] = res.get("status", "cancelled")
+                o["payment_status"] = res.get("payment_status", o.get("payment_status"))
+                break
+        self._render_orders()
+        self.action_feedback.set_message(t("orders_cancelled_ok", code=code), "success")

@@ -30,8 +30,19 @@ QLabel#sessionBadge {
     background-color: #efede0;
     border: 1px solid #d9dacb;
     border-radius: 16px;
-    padding: 5px 13px;
-    font-size: 13px;
+    padding: 5px 12px;
+    font-size: 12px;
+}
+
+QComboBox#langCombo {
+    background-color: #fdfcf8;
+    border: 1px solid #c6cbb9;
+    border-radius: 14px;
+    padding: 4px 10px;
+    min-height: 22px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #244a31;
 }
 
 /* Hero Banner */
@@ -55,7 +66,7 @@ QLabel#eyebrowDot {
 
 QLabel#heroTitle {
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 40px;
+    font-size: 38px;
     color: #232e23;
 }
 
@@ -67,19 +78,19 @@ QLabel#heroDescription {
 /* Section & Card Typography */
 QLabel#pageTitle {
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 34px;
+    font-size: 32px;
     color: #232e23;
 }
 
 QLabel#sectionTitle {
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 24px;
+    font-size: 22px;
     color: #232e23;
 }
 
 QLabel#dialogTitle {
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 30px;
+    font-size: 28px;
     color: #232e23;
 }
 
@@ -97,12 +108,12 @@ QLabel#mutedText {
 
 QLabel#productTitle {
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 22px;
+    font-size: 20px;
     color: #232e23;
 }
 
 QLabel#priceLabel {
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 700;
     color: #244a31;
 }
@@ -117,9 +128,85 @@ QLabel#discountBadge {
     background-color: #ddeb9b;
     color: #2e4829;
     border-radius: 11px;
+    padding: 3px 9px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QLabel#venueBadge {
+    background-color: #eef3e3;
+    color: #244a31;
+    border: 1px solid #c9d5b6;
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#categoryBadge {
+    background-color: #f0eee3;
+    color: #565f52;
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel#expiryPill {
+    background-color: #eef0e5;
+    color: #3f4f3c;
+    border-radius: 10px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#expiryPill[urgency="urgent"] {
+    background-color: #f6e0da;
+    color: #8e372d;
+}
+
+QLabel#expiryPill[urgency="soon"] {
+    background-color: #f2ebd0;
+    color: #6c5619;
+}
+
+QLabel#paymentPill {
+    background-color: #efede0;
+    color: #565f52;
+    border-radius: 10px;
     padding: 3px 10px;
     font-size: 12px;
     font-weight: 700;
+}
+
+QLabel#paymentPill[payStatus="paid_sandbox"] {
+    background-color: #e2ebd7;
+    color: #183a25;
+}
+
+QLabel#paymentPill[payStatus="refunded"] {
+    background-color: #dce9ef;
+    color: #1f5261;
+}
+
+QLabel#riskBadge {
+    background-color: #e2ebd7;
+    color: #183a25;
+    border-radius: 10px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QLabel#riskBadge[risk="high"] {
+    background-color: #f5dfda;
+    color: #8e372d;
+}
+
+QLabel#riskBadge[risk="medium"] {
+    background-color: #ece8cd;
+    color: #544822;
 }
 
 QLabel#unitBadge {
@@ -149,6 +236,31 @@ QFrame#storeSummary {
     border-radius: 12px;
 }
 
+QFrame#cartStoreGroup {
+    background-color: #f4f5ec;
+    border: 1px solid #d5dbc7;
+    border-radius: 14px;
+}
+
+QFrame#kpiCard {
+    background-color: #fdfcf8;
+    border: 1px solid #d5dcc7;
+    border-radius: 14px;
+}
+
+QLabel#kpiValue {
+    font-family: "Georgia", "Times New Roman", serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: #244a31;
+}
+
+QLabel#kpiLabel {
+    color: #565f52;
+    font-size: 12px;
+    font-weight: 600;
+}
+
 QFrame#productCard {
     background-color: #fdfcf8;
     border: 1px solid #d9dacb;
@@ -157,8 +269,6 @@ QFrame#productCard {
 
 QFrame#productCardHeader {
     background-color: #e8edda;
-    border-top-left-radius: 15px;
-    border-top-right-radius: 15px;
     border-bottom: 1px solid #d9dacb;
 }
 
@@ -216,7 +326,7 @@ QLabel#statusPill {
     color: #565f52;
     border-radius: 12px;
     padding: 4px 11px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
 }
 
@@ -240,7 +350,7 @@ QLabel#statusPill[orderStatus="completed"] {
     color: #183a25;
 }
 
-QLabel#statusPill[orderStatus="rejected"] {
+QLabel#statusPill[orderStatus="rejected"], QLabel#statusPill[orderStatus="cancelled"] {
     background-color: #f5dfda;
     color: #8e372d;
 }
@@ -274,8 +384,8 @@ QLineEdit, QPlainTextEdit, QComboBox, QDoubleSpinBox, QDateTimeEdit {
     background-color: #fffefa;
     border: 1px solid #cbd0bf;
     border-radius: 10px;
-    padding: 8px 12px;
-    min-height: 24px;
+    padding: 7px 11px;
+    min-height: 22px;
     selection-background-color: #244a31;
 }
 
@@ -293,9 +403,9 @@ QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QD
 
 /* Pill Buttons */
 QPushButton {
-    border-radius: 19px;
-    padding: 9px 18px;
-    font-size: 14px;
+    border-radius: 18px;
+    padding: 8px 16px;
+    font-size: 13px;
     font-weight: 700;
     border: 1px solid #adb9a9;
     background-color: transparent;
@@ -342,13 +452,24 @@ QPushButton[variant="dark"]:hover {
     border-color: #244a31;
 }
 
+QPushButton[variant="danger"] {
+    background-color: #f7eae5;
+    border-color: #d69d8e;
+    color: #8e372d;
+}
+
+QPushButton[variant="danger"]:hover {
+    background-color: #edd0c7;
+    border-color: #8e372d;
+}
+
 QPushButton[variant="nav"] {
     background-color: transparent;
     border: none;
     border-bottom: 2px solid transparent;
     border-radius: 0px;
     color: #565f52;
-    padding: 14px 4px;
+    padding: 12px 4px;
     font-weight: 600;
 }
 
@@ -368,7 +489,7 @@ QPushButton[variant="link"] {
     background-color: transparent;
     border: none;
     color: #244a31;
-    padding: 8px 10px;
+    padding: 6px 10px;
     font-weight: 700;
 }
 
@@ -376,6 +497,59 @@ QPushButton[variant="link"]:hover {
     color: #183a25;
     text-decoration: underline;
     background-color: transparent;
+}
+
+QPushButton#aiNavButton {
+    background-color: #ddeb9b;
+    border: 1px solid #b2c868;
+    color: #183a25;
+    border-radius: 18px;
+    padding: 7px 14px;
+    font-weight: 700;
+}
+
+QPushButton#aiNavButton:hover {
+    background-color: #cee07d;
+    border-color: #244a31;
+}
+
+QPushButton#venueChip {
+    background-color: #fdfcf8;
+    border: 1px solid #cfd4c3;
+    border-radius: 16px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #3f4f3c;
+    min-height: 18px;
+}
+
+QPushButton#venueChip:hover {
+    background-color: #e8edda;
+    border-color: #244a31;
+}
+
+QPushButton#venueChip[active="true"] {
+    background-color: #244a31;
+    border-color: #244a31;
+    color: #ffffff;
+    font-weight: 700;
+}
+
+QPushButton#promptChip {
+    background-color: #eef3e3;
+    border: 1px solid #c9d5b6;
+    border-radius: 14px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #244a31;
+    text-align: left;
+}
+
+QPushButton#promptChip:hover {
+    background-color: #ddeb9b;
+    border-color: #244a31;
 }
 
 QPushButton#iconPillButton {
@@ -415,7 +589,7 @@ QPushButton#favButton[saved="true"] {
 
 QPushButton#cardSecondaryBtn {
     border-radius: 14px;
-    padding: 6px 12px;
+    padding: 6px 10px;
     min-height: 18px;
     font-size: 12px;
     font-weight: 600;
@@ -479,7 +653,7 @@ QLabel#aiBadge {
     color: #ddeb9b;
     border-radius: 10px;
     padding: 3px 9px;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -513,7 +687,7 @@ QLabel#savingsText {
 
 QLabel#pickupCodeLabel {
     font-family: "Consolas", "Courier New", monospace;
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
     color: #244a31;
     letter-spacing: 2px;
@@ -548,6 +722,32 @@ QPushButton#cartNavButton[active="true"] {
     background-color: #244a31;
     border-color: #244a31;
     color: #ffffff;
+}
+
+/* Tabs (Admin Panel) */
+QTabWidget::pane {
+    border: 1px solid #d9dacb;
+    border-radius: 14px;
+    background-color: #fdfcf8;
+    padding: 12px;
+}
+
+QTabBar::tab {
+    background-color: #efede0;
+    border: 1px solid #d9dacb;
+    border-bottom: none;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    padding: 8px 18px;
+    margin-right: 4px;
+    font-weight: 600;
+    color: #565f52;
+}
+
+QTabBar::tab:selected {
+    background-color: #244a31;
+    color: #ffffff;
+    border-color: #244a31;
 }
 
 /* Scrollbar polish */

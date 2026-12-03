@@ -23,14 +23,16 @@ from .formatting import (
     format_datetime,
     format_money,
     format_quantity,
+    store_type_label,
     to_decimal,
     unit_label,
 )
+from .i18n import t
 from .widgets import FeedbackBanner, FormSymbol, repolish
 
 
 class ProductDetailDialog(QDialog):
-    """Detailed view of a single catalog batch with full store address and actions."""
+    """Detailed modal view of a single catalog batch with store address and actions."""
 
     def __init__(
         self,
@@ -71,6 +73,9 @@ class ProductDetailDialog(QDialog):
         root.setSpacing(12)
 
         top = QHBoxLayout()
+        v_badge = QLabel(store_type_label(store.get("store_type")))
+        v_badge.setObjectName("venueBadge")
+        top.addWidget(v_badge)
         unit_badge = QLabel(unit_text)
         unit_badge.setObjectName("unitBadge")
         top.addWidget(unit_badge)
@@ -114,37 +119,37 @@ class ProductDetailDialog(QDialog):
         info_layout = QVBoxLayout(info_box)
         info_layout.setContentsMargins(16, 14, 16, 14)
         info_layout.setSpacing(6)
-        info_layout.addWidget(QLabel(f"Дүкен: {store['name']}"))
-        info_layout.addWidget(QLabel(f"Мекенжай: {store['city']}, {store['address']}"))
-        info_layout.addWidget(QLabel(f"Қалдығы: {format_quantity(batch['quantity_available'])} {unit_text}"))
-        info_layout.addWidget(QLabel(f"Жарамдылық мерзімі: {format_datetime(batch['expires_at'])}"))
+        info_layout.addWidget(QLabel(f"{store['name']} ({store_type_label(store.get('store_type'))})"))
+        info_layout.addWidget(QLabel(f"{store['city']}, {store['address']}"))
+        info_layout.addWidget(QLabel(t("detail_stock", qty=format_quantity(batch["quantity_available"]), unit=unit_text)))
+        info_layout.addWidget(QLabel(t("detail_expiry", dt=format_datetime(batch["expires_at"]))))
         root.addWidget(info_box)
 
         role = user.get("role") if user else None
         actions = QHBoxLayout()
         actions.setSpacing(10)
         if role == "seller":
-            hint = QLabel("Брондау тек сатып алушыларға қолжетімді.")
+            hint = QLabel(t("card_seller_hint"))
             hint.setObjectName("sellerBookingHint")
             hint.setWordWrap(True)
             root.addWidget(hint)
-            switch_btn = QPushButton("Сатып алушы ретінде кіру")
+            switch_btn = QPushButton(t("card_switch_buyer"))
             switch_btn.clicked.connect(lambda: (self.accept(), on_switch_to_buyer(draft)))
             actions.addWidget(switch_btn)
         else:
-            book_btn = QPushButton("Брондау")
+            book_btn = QPushButton(t("card_add_cart"))
             book_btn.setProperty("variant", "primary")
             book_btn.clicked.connect(lambda: (self.accept(), on_book(draft)))
             actions.addWidget(book_btn)
 
         actions.addStretch(1)
-        close_btn = QPushButton("Жабу")
+        close_btn = QPushButton(t("close"))
         close_btn.clicked.connect(self.reject)
         actions.addWidget(close_btn)
         root.addLayout(actions)
 
     def _sync_fav_button(self) -> None:
-        self.fav_btn.setText("★ Таңдаулыларда" if self.is_favorite else "☆ Таңдаулыларға")
+        self.fav_btn.setText(t("card_fav_saved") if self.is_favorite else t("card_fav_unsaved"))
         self.fav_btn.setProperty("saved", "true" if self.is_favorite else "false")
         repolish(self.fav_btn)
 
@@ -174,7 +179,7 @@ class WsmCompareDialog(QDialog):
         self.on_switch_to_buyer = on_switch_to_buyer
         self.last_result: dict[str, Any] | None = None
 
-        self.setWindowTitle("ObalAi — WSM салыстыру")
+        self.setWindowTitle(t("wsm_window_title"))
         self.setModal(True)
         self.resize(740, 620)
         self.setMinimumWidth(620)
@@ -185,34 +190,33 @@ class WsmCompareDialog(QDialog):
 
         top = QHBoxLayout()
         top.addWidget(FormSymbol("⚖"))
-        title = QLabel("Ұсыныстарды WSM салыстыру")
+        title = QLabel(t("wsm_title"))
         title.setObjectName("dialogTitle")
         top.addWidget(title)
         top.addStretch(1)
         root.addLayout(top)
 
-        # Weight controls
         weights_frame = QFrame()
         weights_frame.setObjectName("filterBar")
         wf_layout = QHBoxLayout(weights_frame)
         wf_layout.setContentsMargins(14, 10, 14, 10)
         wf_layout.setSpacing(12)
 
-        wf_layout.addWidget(QLabel("Жеңілдік:"))
+        wf_layout.addWidget(QLabel(t("wsm_discount")))
         self.w_discount = QSpinBox()
         self.w_discount.setRange(0, 100)
         self.w_discount.setValue(45)
         self.w_discount.setSuffix("%")
         wf_layout.addWidget(self.w_discount)
 
-        wf_layout.addWidget(QLabel("Мерзім:"))
+        wf_layout.addWidget(QLabel(t("wsm_freshness")))
         self.w_freshness = QSpinBox()
         self.w_freshness.setRange(0, 100)
         self.w_freshness.setValue(35)
         self.w_freshness.setSuffix("%")
         wf_layout.addWidget(self.w_freshness)
 
-        wf_layout.addWidget(QLabel("Баға:"))
+        wf_layout.addWidget(QLabel(t("wsm_price")))
         self.w_price = QSpinBox()
         self.w_price.setRange(0, 100)
         self.w_price.setValue(20)
@@ -220,7 +224,7 @@ class WsmCompareDialog(QDialog):
         wf_layout.addWidget(self.w_price)
 
         wf_layout.addStretch(1)
-        self.recalc_btn = QPushButton("Есептеу")
+        self.recalc_btn = QPushButton(t("wsm_recalc"))
         self.recalc_btn.setProperty("variant", "dark")
         self.recalc_btn.clicked.connect(self.load_comparison)
         wf_layout.addWidget(self.recalc_btn)
@@ -244,7 +248,7 @@ class WsmCompareDialog(QDialog):
         scroll.setWidget(self.results_host)
         root.addWidget(scroll, stretch=1)
 
-        close_btn = QPushButton("Жабу")
+        close_btn = QPushButton(t("close"))
         close_btn.clicked.connect(self.reject)
         root.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
 
@@ -262,7 +266,7 @@ class WsmCompareDialog(QDialog):
     def load_comparison(self) -> dict[str, Any] | None:
         total = self.w_discount.value() + self.w_freshness.value() + self.w_price.value()
         if total <= 0:
-            self.feedback.set_message("Салмақтардың қосындысы 0-ден үлкен болуы керек.", "error")
+            self.feedback.set_message(t("wsm_err_zero"), "error")
             return None
 
         weights = {
@@ -271,7 +275,7 @@ class WsmCompareDialog(QDialog):
             "price": f"{self.w_price.value() / total:.4f}",
         }
         self.recalc_btn.setDisabled(True)
-        self.feedback.set_message("WSM есептелуде…", "")
+        self.feedback.set_message(t("wsm_calculating"), "")
         self._clear_results()
 
         try:
@@ -285,18 +289,14 @@ class WsmCompareDialog(QDialog):
         self.last_result = result
         w_used = result.get("weights_used", {})
         self.meta_label.setText(
-            f"Әдіс: {result.get('method', 'WSM')} ({result.get('version', '')}) · "
-            f"Салмақтар: жеңілдік {w_used.get('discount', 0):.2f}, "
-            f"мерзім {w_used.get('freshness', 0):.2f}, "
-            f"баға {w_used.get('price', 0):.2f} · "
-            "Қашықтық өлшемшарты (distance) координаттар болмағандықтан қосылмады."
+            f"{result.get('method', 'WSM')} ({result.get('version', '')}) · "
+            f"{t('wsm_discount')} {w_used.get('discount', 0):.2f} · "
+            f"{t('wsm_freshness')} {w_used.get('freshness', 0):.2f} · "
+            f"{t('wsm_price')} {w_used.get('price', 0):.2f}"
         )
 
         if result.get("status") != "ok":
-            self.feedback.set_message(
-                result.get("reason") or "Салыстыру үшін деректер жеткіліксіз.",
-                "error",
-            )
+            self.feedback.set_message(result.get("reason") or t("catalog_empty"), "error")
             return result
 
         self.feedback.clear()
@@ -316,7 +316,7 @@ class WsmCompareDialog(QDialog):
             cl.setSpacing(6)
 
             head = QHBoxLayout()
-            badge = QLabel(f"#{rank} Ең тиімді" if rank == 1 else f"#{rank}")
+            badge = QLabel(t("wsm_top_badge", rank=rank) if rank == 1 else f"#{rank}")
             badge.setObjectName("wsmRankBadge")
             badge.setProperty("top", "true" if rank == 1 else "false")
             repolish(badge)
@@ -333,19 +333,19 @@ class WsmCompareDialog(QDialog):
             cl.addLayout(head)
 
             meta = QLabel(
-                f"{store['name']} · {store['city']} · "
+                f"{store['name']} ({store_type_label(store.get('store_type'))}) · {store['city']} · "
                 f"{format_money(batch['discount_price'], batch.get('currency', 'KZT'))} "
                 f"(−{entry['discount_percent']:.0f}%) · "
-                f"Мерзімі: {entry['hours_left']:.1f} сағ · "
-                f"Қалдығы: {format_quantity(batch['quantity_available'])} {unit_label(product['unit'])}"
+                f"{entry['hours_left']:.1f}h · "
+                f"{format_quantity(batch['quantity_available'])} {unit_label(product['unit'])}"
             )
             meta.setObjectName("mutedText")
             meta.setWordWrap(True)
             cl.addWidget(meta)
 
             breakdown = QLabel(
-                f"Нормалданған бағалар — Жеңілдік: {norm['discount']:.2f} · "
-                f"Мерзім: {norm['freshness']:.2f} · Баға: {norm['price']:.2f}"
+                f"WSM — {t('wsm_discount')} {norm['discount']:.2f} · "
+                f"{t('wsm_freshness')} {norm['freshness']:.2f} · {t('wsm_price')} {norm['price']:.2f}"
             )
             breakdown.setObjectName("mutedText")
             cl.addWidget(breakdown)
@@ -361,10 +361,10 @@ class WsmCompareDialog(QDialog):
                 available=to_decimal(batch["quantity_available"]),
             )
             if role == "seller":
-                action_btn = QPushButton("Сатып алушы ретінде кіру")
+                action_btn = QPushButton(t("card_switch_buyer"))
                 action_btn.clicked.connect(lambda _=False, d=draft: (self.accept(), self.on_switch_to_buyer(d)))
             else:
-                action_btn = QPushButton("Брондау")
+                action_btn = QPushButton(t("wsm_book"))
                 action_btn.setProperty("variant", "primary")
                 action_btn.clicked.connect(lambda _=False, d=draft: (self.accept(), self.on_book(d)))
             cl.addWidget(action_btn, alignment=Qt.AlignmentFlag.AlignLeft)

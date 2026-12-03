@@ -1,43 +1,24 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from .i18n import (
+    fulfillment_label,
+    payment_method_label,
+    payment_status_label,
+    risk_level_label,
+    store_type_label,
+    t,
+    unit_options,
+)
 
-ROLES: dict[str, str] = {
-    "buyer": "Сатып алушы",
-    "seller": "Сатушы",
-    "admin": "Әкімші",
-}
-
-UNITS: dict[str, str] = {
-    "piece": "дана",
-    "kg": "кг",
-    "portion": "порция",
-}
 
 UNIT_LABELS: list[tuple[str, str]] = [
     ("piece", "Дана"),
     ("kg", "Килограмм"),
     ("portion", "Порция"),
 ]
-
-ORDER_STATUSES: dict[str, str] = {
-    "reserved": "Брондалған",
-    "accepted": "Расталған",
-    "rejected": "Қабылданбаған",
-    "ready": "Дайын",
-    "completed": "Аяқталған",
-    "cancelled": "Бас тартылған",
-    "expired": "Мерзімі өткен",
-}
-
-BATCH_STATUSES: dict[str, str] = {
-    "active": "Белсенді",
-    "paused": "Тоқтатылған",
-    "sold_out": "Сатылып кетті",
-    "expired": "Мерзімі өткен",
-}
 
 
 def to_decimal(value: Decimal | str | int | float) -> Decimal:
@@ -85,6 +66,27 @@ def format_datetime(iso_value: str) -> str:
         return iso_value
 
 
+def format_expiry_countdown(iso_value: str) -> tuple[str, str]:
+    """Return (localized_countdown_text, urgency) where urgency is 'urgent' | 'soon' | 'normal'."""
+    try:
+        parsed = datetime.fromisoformat(iso_value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        hours = max(0.0, (parsed - now).total_seconds() / 3600.0)
+    except ValueError:
+        return format_datetime(iso_value), "normal"
+
+    if hours < 1.0:
+        return t("expiry_soon"), "urgent"
+    if hours <= 8.0:
+        return t("expiry_hours_left", hours=hours), "urgent"
+    if hours <= 24.0:
+        return t("expiry_hours_left", hours=hours), "soon"
+    days = int(round(hours / 24.0))
+    return t("expiry_days_left", days=max(1, days)), "normal"
+
+
 def discount_percent(regular: Decimal | str | int | float, discount: Decimal | str | int | float) -> int:
     reg = to_decimal(regular)
     disc = to_decimal(discount)
@@ -97,16 +99,46 @@ def discount_percent(regular: Decimal | str | int | float, discount: Decimal | s
 def role_label(role: str | None) -> str:
     if not role:
         return ""
-    return ROLES.get(role, role)
+    key = f"role_{role}"
+    val = t(key)
+    return val if val != key else role
 
 
 def unit_label(unit: str) -> str:
-    return UNITS.get(unit, unit)
+    key = f"unit_{unit}"
+    val = t(key)
+    return val if val != key else unit
 
 
 def order_status_label(status: str) -> str:
-    return ORDER_STATUSES.get(status, status)
+    key = f"order_status_{status}"
+    val = t(key)
+    return val if val != key else status
 
 
 def batch_status_label(status: str) -> str:
-    return BATCH_STATUSES.get(status, status)
+    key = f"batch_status_{status}"
+    val = t(key)
+    return val if val != key else status
+
+
+__all__ = [
+    "UNIT_LABELS",
+    "batch_status_label",
+    "discount_percent",
+    "format_datetime",
+    "format_decimal_api",
+    "format_expiry_countdown",
+    "format_money",
+    "format_quantity",
+    "fulfillment_label",
+    "order_status_label",
+    "payment_method_label",
+    "payment_status_label",
+    "risk_level_label",
+    "role_label",
+    "store_type_label",
+    "to_decimal",
+    "unit_label",
+    "unit_options",
+]
