@@ -405,6 +405,11 @@ class ProductDetailView(QWidget):
         self.buy_now_btn.setText(t("detail_buy_now"))
         self.footer.retranslate_ui()
         if self.batch is not None:
+            try:
+                fresh = self.api.get_catalog_batch(str(self.batch["batch_id"]))
+                self.batch = fresh
+            except ApiError:
+                pass
             self.set_batch(self.batch, is_favorite=self.is_favorite)
 
     def set_batch(self, batch: dict[str, Any], *, is_favorite: bool) -> None:

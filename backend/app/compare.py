@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -95,6 +95,7 @@ class WsmCompareResponse(BaseModel):
 def list_favorites(
     buyer: User = Depends(require_buyer),
     db: Session = Depends(get_db),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None),
 ) -> list[FavoriteItemResponse]:
     rows = db.execute(
         select(Favorite, InventoryBatch)
@@ -122,7 +123,7 @@ def list_favorites(
         )
         result.append(
             FavoriteItemResponse(
-                batch=serialize_batch_response(batch),
+                batch=serialize_batch_response(batch, lang=lang),
                 added_at=fav.created_at,
                 is_available=available,
             )
@@ -198,6 +199,7 @@ def _build_explanation(norm: WsmNormalizedScores, discount_pct: float, hours_lef
 def compare_wsm(
     payload: WsmCompareRequest,
     db: Session = Depends(get_db),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None),
 ) -> WsmCompareResponse:
     raw_weights = payload.weights or WsmWeightsInput()
     total_w = raw_weights.discount + raw_weights.freshness + raw_weights.price
@@ -278,7 +280,7 @@ def compare_wsm(
             hours_left=hrs_rounded,
             normalized=norm,
             explanation=_build_explanation(norm, disc_pct, hrs_rounded),
-            batch=serialize_batch_response(batch),
+            batch=serialize_batch_response(batch, lang=lang),
         )
         scored.append((item.score, -price, item))
 

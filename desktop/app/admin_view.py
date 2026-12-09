@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from .api_client import ApiError, ObalApiClient, translate_api_error
+from .charts_widget import AnalyticsDashboardPanel
 from .formatting import (
     batch_status_label,
     format_datetime,
@@ -52,6 +53,7 @@ class AdminView(QWidget):
         self.stores: list[dict[str, Any]] = []
         self.batches: list[dict[str, Any]] = []
         self.orders: list[dict[str, Any]] = []
+        self.email_logs: list[dict[str, Any]] = []
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -141,10 +143,19 @@ class AdminView(QWidget):
         self.orders_layout.setSpacing(8)
         self.orders_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
+        self.charts_panel = AnalyticsDashboardPanel(self.api, scope="platform")
+
+        self.email_logs_tab = QWidget()
+        self.email_logs_layout = QVBoxLayout(self.email_logs_tab)
+        self.email_logs_layout.setSpacing(8)
+        self.email_logs_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
         self.tabs.addTab(self.users_tab, t("admin_tab_users"))
         self.tabs.addTab(self.stores_tab, t("admin_tab_stores"))
         self.tabs.addTab(self.batches_tab, t("admin_tab_batches"))
         self.tabs.addTab(self.orders_tab, t("admin_tab_orders"))
+        self.tabs.addTab(self.charts_panel, "📊 Графиктер және Экспорт")
+        self.tabs.addTab(self.email_logs_tab, "✉️ Пошта журналы")
         root.addWidget(self.tabs)
 
         self.footer = SiteFooter()
@@ -187,11 +198,13 @@ class AdminView(QWidget):
         self.stores = []
         self.batches = []
         self.orders = []
+        self.email_logs = []
         self.feedback.clear()
         self._clear_box(self.users_layout)
         self._clear_box(self.stores_layout)
         self._clear_box(self.batches_layout)
         self._clear_box(self.orders_layout)
+        self._clear_box(self.email_logs_layout)
 
     def retranslate_ui(self) -> None:
         if self.back_btn is not None:
@@ -232,12 +245,15 @@ class AdminView(QWidget):
             self.stores = self.api.list_admin_stores()
             self.batches = self.api.list_admin_batches()
             self.orders = self.api.list_admin_orders()
+            self.email_logs = self.api.list_email_logs(limit=40)
         except ApiError as exc:
             self.refresh_btn.setDisabled(False)
             self.feedback.set_message(translate_api_error(exc), "error")
             return
 
         self.refresh_btn.setDisabled(False)
+        self.charts_panel.refresh()
+        self._render_email_logs()
         self.feedback.clear()
         self._render_stats()
         self._render_users()
@@ -476,3 +492,33 @@ class AdminView(QWidget):
             row.addWidget(st_pill)
 
             self.orders_layout.addWidget(card)
+
+    def _render_email_logs(self) -> None:
+        self._clear_box(self.email_logs_layout)
+        if not self.email_logs:
+            lbl = QLabel("Пошта журналы бос.")
+            lbl.setObjectName("mutedText")
+            self.email_logs_layout.addWidget(lbl)
+            return
+        for row in self.email_logs:
+            card = QFrame()
+            card.setObjectName("orderCard")
+            hl = QHBoxLayout(card)
+            hl.setContentsMargins(14, 10, 14, 10)
+            hl.setSpacing(12)
+            col = QVBoxLayout()
+            col.setSpacing(2)
+            title = QLabel(f"✉️ {row.get('subject', '')} → {row.get('recipient_email', '')}")
+            title.setStyleSheet("font-weight: 700;")
+            title.setWordWrap(True)
+            meta = QLabel(
+                f"{format_datetime(row['created_at'])} · Түрі: {row.get('email_type')} · "
+                f"Режим: {row.get('delivery_mode')} · Күйі: {row.get('status')}"
+                + (f" · {row['outbox_file']}" if row.get("outbox_file") else "")
+            )
+            meta.setObjectName("mutedText")
+            meta.setWordWrap(True)
+            col.addWidget(title)
+            col.addWidget(meta)
+            hl.addLayout(col, stretch=1)
+            self.email_logs_layout.addWidget(card)

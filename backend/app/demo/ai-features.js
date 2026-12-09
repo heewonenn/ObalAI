@@ -4,6 +4,9 @@ import {
   formatMoney,
   formatQty,
   getLang,
+  localizeCity,
+  localizeProductName,
+  localizeStoreName,
   setupDialogLightDismiss,
   t,
   unitLabel,
@@ -127,11 +130,13 @@ export function createAiFeatures({
       badges.append(createElement("span", "venue-pill-sm", extraBadge));
     }
 
-    const title = createElement("h4", "", batch.product.name);
+    const pName = localizeProductName(batch.product.name);
+    const sName = localizeStoreName(batch.store.name);
+    const title = createElement("h4", "", pName);
     const meta = createElement(
       "p",
       "product-meta",
-      `${batch.store.name} · ${venueTypeLabel(batch.store.store_type)}`,
+      `${sName} · ${venueTypeLabel(batch.store.store_type)}`,
     );
 
     const priceRow = createElement("div", "product-price ai-price");
@@ -179,7 +184,7 @@ export function createAiFeatures({
     try {
       if (isBuyer) {
         aiTitle.textContent = t("ai_section_title_buyer");
-        const data = await api("/api/ai/recommendations?limit=4", { authorized: true });
+        const data = await api(`/api/ai/recommendations?limit=4&lang=${encodeURIComponent(lang)}`, { authorized: true });
         if (reqId !== aiReqSeq) return;
         if (data.status === "ok" && data.items?.length > 0) {
           aiMeta.textContent = t("ai_section_sub_ready", { cur: data.current_interactions });
@@ -344,8 +349,8 @@ export function createAiFeatures({
           );
           info.append(
             top,
-            createElement("h4", "", b.product.name),
-            createElement("p", "product-meta", `${b.store.name} · ${b.store.city}`),
+            createElement("h4", "", localizeProductName(b.product.name)),
+            createElement("p", "product-meta", `${localizeStoreName(b.store.name)} · ${localizeCity(b.store.city)}`),
             createElement("p", "ai-explanation", pick.why || ""),
           );
 
@@ -451,11 +456,12 @@ export function createAiFeatures({
     compareCount.textContent = t("wsm_bar_selected", { count });
     comparePills.replaceChildren(
       ...[...compareMap.values()].map((b) => {
+        const pLabel = localizeProductName(b.product.name);
         const pill = createElement("span", "compare-pill");
-        pill.append(createElement("span", "", b.product.name));
+        pill.append(createElement("span", "", pLabel));
         const rm = createElement("button", "compare-pill-rm", "×");
         rm.type = "button";
-        rm.setAttribute("aria-label", `${t("checkout_remove")} ${b.product.name}`);
+        rm.setAttribute("aria-label", `${t("checkout_remove")} ${pLabel}`);
         rm.addEventListener("click", () => toggleCompare(b));
         pill.append(rm);
         return pill;
@@ -488,7 +494,7 @@ export function createAiFeatures({
     wsmResults.replaceChildren();
 
     try {
-      const data = await api("/api/compare/wsm", {
+      const data = await api(`/api/compare/wsm?lang=${encodeURIComponent(getLang())}`, {
         method: "POST",
         body: { batch_ids: ids, weights },
       });
@@ -528,11 +534,11 @@ export function createAiFeatures({
 
           info.append(
             top,
-            createElement("h4", "", b.product.name),
+            createElement("h4", "", localizeProductName(b.product.name)),
             createElement(
               "p",
               "product-meta",
-              `${b.store.name} · ${formatMoney(b.discount_price)} ₸ (−${item.discount_percent}%) · ${item.hours_left}h`,
+              `${localizeStoreName(b.store.name)} · ${formatMoney(b.discount_price)} ₸ (−${item.discount_percent}%) · ${item.hours_left}h`,
             ),
             createElement("p", "ai-explanation", item.explanation || ""),
           );

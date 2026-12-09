@@ -256,3 +256,43 @@ class ActivityEvent(Base):
     batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey('inventory_batches.id', ondelete='SET NULL'))
     query_text: Mapped[str | None] = mapped_column(String(180))
     created_at: Mapped[datetime] = created_timestamp()
+
+
+class PasswordResetCode(Base):
+    __tablename__ = 'password_reset_codes'
+    __table_args__ = (
+        Index('ix_password_reset_codes_user_created', 'user_id', text('created_at DESC')),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_timestamp()
+
+
+class EmailLog(Base):
+    __tablename__ = 'email_logs'
+    __table_args__ = (
+        CheckConstraint(
+            "email_type IN ('order_receipt', 'password_reset', 'analytics_report', 'custom')",
+            name='ck_email_logs_type',
+        ),
+        CheckConstraint("delivery_mode IN ('smtp', 'local_outbox')", name='ck_email_logs_delivery_mode'),
+        CheckConstraint("status IN ('sent', 'failed')", name='ck_email_logs_status'),
+        Index('ix_email_logs_user_created', 'user_id', text('created_at DESC')),
+        Index('ix_email_logs_created', text('created_at DESC')),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='SET NULL'))
+    recipient_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    subject: Mapped[str] = mapped_column(String(240), nullable=False)
+    body_preview: Mapped[str] = mapped_column(Text, nullable=False)
+    email_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    delivery_mode: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    outbox_file: Mapped[str | None] = mapped_column(String(260))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_timestamp()

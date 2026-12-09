@@ -114,7 +114,7 @@ def get_public_ai_highlights(
                 hours_left=round(hrs, 1),
                 tag=tag,
                 reason=reason,
-                batch=serialize_batch_response(b),
+                batch=serialize_batch_response(b, lang=lang),
             )
         )
 
@@ -339,7 +339,7 @@ def ask_ai_assistant(
         total_savings_kzt=total_savings,
         estimated_food_saved_kg=food_saved_kg,
         picks=[
-            AiAssistantPick(batch=serialize_batch_response(b), match_score=sc, why=why)
+            AiAssistantPick(batch=serialize_batch_response(b, lang=lang), match_score=sc, why=why)
             for sc, b, why in selected
         ],
         quick_prompts=quick_prompts,

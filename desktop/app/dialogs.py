@@ -213,6 +213,11 @@ class AuthDialog(QDialog):
         self.submit_button.clicked.connect(self._submit)
         root.addWidget(self.submit_button)
 
+        self.forgot_button = QPushButton("Құпиясөзді ұмыттыңыз ба? / Қалпына келтіру")
+        self.forgot_button.setProperty("variant", "link")
+        self.forgot_button.clicked.connect(self._open_password_reset)
+        root.addWidget(self.forgot_button, alignment=Qt.AlignmentFlag.AlignLeft)
+
         footer = QHBoxLayout()
         self.toggle_button = QPushButton()
         self.toggle_button.setProperty("variant", "link")
@@ -247,6 +252,7 @@ class AuthDialog(QDialog):
         self.confirm_pw_box.setVisible(registering)
         self.role_box.setVisible(registering)
         self.seller_store_box.setVisible(registering and self.seller_radio.isChecked())
+        self.forgot_button.setVisible(not registering)
         self.submit_button.setText(t("auth_submit_register") if registering else t("auth_submit_login"))
         self.toggle_button.setText(t("auth_toggle_to_login") if registering else t("auth_toggle_to_register"))
         self.password_input.setPlaceholderText(t("auth_password_ph_reg") if registering else t("auth_password"))
@@ -256,6 +262,13 @@ class AuthDialog(QDialog):
         self.mode = "login" if self.mode == "register" else "register"
         self.feedback.clear()
         self._apply_mode()
+
+    def _open_password_reset(self) -> None:
+        dlg = PasswordResetDialog(self.api, initial_email=self.email_input.text().strip(), parent=self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.email_input.setText(dlg.email_input.text().strip())
+            self.password_input.clear()
+            self.feedback.set_message("Құпиясөз сәтті жаңартылды! Жаңа құпиясөзбен кіріңіз.", "success")
 
     def _set_busy(self, busy: bool) -> None:
         for w in (
@@ -519,4 +532,128 @@ class BookingDialog(QDialog):
             self.on_attempt_changed(None)
         self.completed_order = order
         self._set_busy(False)
+        self.accept()
+
+
+class PasswordResetDialog(QDialog):
+    """Two-step password recovery dialog backed by POST /api/auth/forgot-password & /reset-password."""
+
+    def __init__(
+        self,
+        api: ObalApiClient,
+        *,
+        initial_email: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.api = api
+        self.setWindowTitle("ObalAi — Құпиясөзді қалпына келтіру")
+        self.setModal(True)
+        self.setMinimumWidth(460)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(26, 22, 26, 22)
+        root.setSpacing(10)
+
+        logo_label = QLabel()
+        logo_label.setPixmap(load_logo_pixmap(34))
+        logo_label.setFixedSize(34, 34)
+        root.addWidget(logo_label)
+
+        title = QLabel("Құпиясөзді қалпына келтіру")
+        title.setObjectName("dialogTitle")
+        root.addWidget(title)
+
+        sub = QLabel(
+            "1-қадам: тіркелген email енгізіп 6 таңбалы код алыңыз. "
+            "2-қадам: код пен жаңа құпиясөзді растаңыз."
+        )
+        sub.setObjectName("mutedText")
+        sub.setWordWrap(True)
+        root.addWidget(sub)
+
+        self.feedback = FeedbackBanner()
+        root.addWidget(self.feedback)
+
+        root.addWidget(QLabel("Электрондық пошта"))
+        email_row = QHBoxLayout()
+        self.email_input = QLineEdit(initial_email)
+        self.email_input.setPlaceholderText("email@example.com")
+        self.send_code_btn = QPushButton("✉️ Код жіберу")
+        self.send_code_btn.setProperty("variant", "primary")
+        self.send_code_btn.clicked.connect(self._send_code)
+        email_row.addWidget(self.email_input, stretch=1)
+        email_row.addWidget(self.send_code_btn)
+        root.addLayout(email_row)
+
+        root.addWidget(QLabel("6 таңбалы растау коды"))
+        self.code_input = QLineEdit()
+        self.code_input.setMaxLength(6)
+        self.code_input.setPlaceholderText("Мысалы: 482910")
+        root.addWidget(self.code_input)
+
+        root.addWidget(QLabel("Жаңа құпиясөз (кемінде 8 таңба)"))
+        self.new_pw_input = QLineEdit()
+        self.new_pw_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.new_pw_input.setMaxLength(128)
+        root.addWidget(self.new_pw_input)
+
+        root.addWidget(QLabel("Жаңа құпиясөзді растау"))
+        self.confirm_pw_input = QLineEdit()
+        self.confirm_pw_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.confirm_pw_input.setMaxLength(128)
+        root.addWidget(self.confirm_pw_input)
+
+        btn_row = QHBoxLayout()
+        self.reset_btn = QPushButton("Құпиясөзді жаңарту")
+        self.reset_btn.setProperty("variant", "primary")
+        self.reset_btn.clicked.connect(self._reset_password)
+        self.close_btn = QPushButton(t("close"))
+        self.close_btn.clicked.connect(self.reject)
+        btn_row.addWidget(self.reset_btn)
+        btn_row.addStretch(1)
+        btn_row.addWidget(self.close_btn)
+        root.addLayout(btn_row)
+
+    def _send_code(self) -> None:
+        email = self.email_input.text().strip()
+        if "@" not in email:
+            self.feedback.set_message("Дұрыс электрондық пошта мекенжайын енгізіңіз.", "error")
+            return
+        self.send_code_btn.setDisabled(True)
+        try:
+            res = self.api.forgot_password(email)
+        except ApiError as exc:
+            self.send_code_btn.setDisabled(False)
+            self.feedback.set_message(translate_api_error(exc), "error")
+            return
+        self.send_code_btn.setDisabled(False)
+        msg = res.get("message", "Код жіберілді.")
+        if res.get("dev_code"):
+            msg += f" (Outbox коды: {res['dev_code']})"
+            self.code_input.setText(str(res["dev_code"]))
+        self.feedback.set_message(msg, "success")
+
+    def _reset_password(self) -> None:
+        email = self.email_input.text().strip()
+        code = self.code_input.text().strip()
+        pw = self.new_pw_input.text()
+        conf = self.confirm_pw_input.text()
+        if "@" not in email or len(code) != 6 or not code.isdigit():
+            self.feedback.set_message("Email және 6 таңбалы сандық кодты енгізіңіз.", "error")
+            return
+        if len(pw) < 8:
+            self.feedback.set_message("Жаңа құпиясөз кемінде 8 таңбадан тұруы тиіс.", "error")
+            return
+        if pw != conf:
+            self.feedback.set_message("Құпиясөздер сәйкес келмейді.", "error")
+            return
+        self.reset_btn.setDisabled(True)
+        try:
+            self.api.reset_password(email, code, pw)
+        except ApiError as exc:
+            self.reset_btn.setDisabled(False)
+            self.feedback.set_message(translate_api_error(exc), "error")
+            return
+        self.reset_btn.setDisabled(False)
         self.accept()

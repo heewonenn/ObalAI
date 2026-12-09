@@ -13,9 +13,15 @@ import os
 
 from sqlalchemy import func, select
 
+from .catalog_i18n import CATEGORY_META, CATEGORY_ORDER
 from .database import SessionLocal
 from .models import Category, InventoryBatch, Product, Store, User
 from .security import hash_password
+
+
+SEED_CATEGORIES = [
+    (slug, CATEGORY_META[slug]["kk"]) for slug in CATEGORY_ORDER
+]
 
 
 SEED_STORES = [
@@ -61,7 +67,18 @@ SEED_STORES = [
                 "regular_price": Decimal("5800.00"),
                 "discount_price": Decimal("2890.00"),
                 "quantity": Decimal("4"),
-                "hours_ahead": 6,
+                "hours_ahead": 24,
+            },
+            {
+                "name": "Табиғи алма-жидек морсы (1 л)",
+                "category_slug": "drinks",
+                "unit": "piece",
+                "description": "Алматы апорты мен орман жидектерінен қайнатылған дәруменді салқын морс.",
+                "image_url": "/static/catalog/drinks_fresh.jpg",
+                "regular_price": Decimal("1400.00"),
+                "discount_price": Decimal("750.00"),
+                "quantity": Decimal("10"),
+                "hours_ahead": 36,
             },
         ],
     },
@@ -107,7 +124,18 @@ SEED_STORES = [
                 "regular_price": Decimal("3400.00"),
                 "discount_price": Decimal("1890.00"),
                 "quantity": Decimal("6"),
-                "hours_ahead": 10,
+                "hours_ahead": 28,
+            },
+            {
+                "name": "Үй лимонады: манго-маракуйя (1 л)",
+                "category_slug": "drinks",
+                "unit": "piece",
+                "description": "Жаңа манго пюресі, маракуйя, жалбыз және газдалған судан жасалған салқын сусын.",
+                "image_url": "/static/catalog/drinks_fresh.jpg",
+                "regular_price": Decimal("1900.00"),
+                "discount_price": Decimal("990.00"),
+                "quantity": Decimal("8"),
+                "hours_ahead": 30,
             },
         ],
     },
@@ -188,7 +216,29 @@ SEED_STORES = [
                 "regular_price": Decimal("2600.00"),
                 "discount_price": Decimal("1350.00"),
                 "quantity": Decimal("6"),
-                "hours_ahead": 16,
+                "hours_ahead": 28,
+            },
+            {
+                "name": "Жаңа сығылған апельсин шырыны (0.5 л)",
+                "category_slug": "drinks",
+                "unit": "piece",
+                "description": "Қантсыз 100% табиғи апельсин фреші, бүгін таңертең құйылған.",
+                "image_url": "/static/catalog/drinks_fresh.jpg",
+                "regular_price": Decimal("1700.00"),
+                "discount_price": Decimal("890.00"),
+                "quantity": Decimal("9"),
+                "hours_ahead": 24,
+            },
+            {
+                "name": "Мұзды латте + матча жиынтығы (2 стақан)",
+                "category_slug": "drinks",
+                "unit": "portion",
+                "description": "Specialty арабикадан мұзды латте және жапон матча-латтесі — қос сусын сеті.",
+                "image_url": "/static/catalog/drinks_fresh.jpg",
+                "regular_price": Decimal("2900.00"),
+                "discount_price": Decimal("1490.00"),
+                "quantity": Decimal("7"),
+                "hours_ahead": 20,
             },
         ],
     },
@@ -258,7 +308,77 @@ SEED_STORES = [
                 "regular_price": Decimal("2400.00"),
                 "discount_price": Decimal("1290.00"),
                 "quantity": Decimal("8"),
+                "hours_ahead": 42,
+            },
+        ],
+    },
+    {
+        "email": "velvet.patisserie@obalai.kz",
+        "full_name": "Айгерім Төлеуова",
+        "phone": "+7 701 882 19 07",
+        "store_name": "Velvet Patisserie",
+        "store_type": "pastry",
+        "city": "Алматы",
+        "address": "Панфилов көшесі, 108",
+        "working_hours": "09:00 – 22:00",
+        "description": "Француз кондитерлігі: авторлық макаронстар, мильфей және кешкі тәтті жиынтықтар.",
+        "items": [
+            {
+                "name": "Мерекелік макаронс жиынтығы (6 дана)",
+                "category_slug": "desserts-coffee",
+                "unit": "piece",
+                "description": "Пісте, таңқурай, ваниль және шоколад дәмді француз макаронстары.",
+                "image_url": "/static/catalog/pastry_macarons.jpg",
+                "regular_price": Decimal("3600.00"),
+                "discount_price": Decimal("1890.00"),
+                "quantity": Decimal("6"),
+                "hours_ahead": 36,
+            },
+            {
+                "name": "Құлпынайлы мильфей + шәй сеті",
+                "category_slug": "desserts-coffee",
+                "unit": "portion",
+                "description": "Қытырлақ қабатты қамыр, ваниль кремі, балғын құлпынай және хош иісті шәй.",
+                "image_url": "/static/catalog/pastry_macarons.jpg",
+                "regular_price": Decimal("2700.00"),
+                "discount_price": Decimal("1390.00"),
+                "quantity": Decimal("5"),
                 "hours_ahead": 26,
+            },
+        ],
+    },
+    {
+        "email": "duken24.grocery@obalai.kz",
+        "full_name": "Нұрсұлтан Әбішев",
+        "phone": "+7 707 512 34 08",
+        "store_name": "Duken 24 Эко-дүкен",
+        "store_type": "grocery",
+        "city": "Астана",
+        "address": "Тұран даңғылы, 46",
+        "working_hours": "08:00 – 23:00",
+        "description": "Үй жанындағы эко-дүкен: бакалея, жаңа багеттер және фермерлік ірімшіктер.",
+        "items": [
+            {
+                "name": "Органикалық зәйтүн майы мен паста жиынтығы",
+                "category_slug": "groceries",
+                "unit": "piece",
+                "description": "Extra Virgin зәйтүн майы (250 мл), итальян пастасы (500 г) және песто соусы.",
+                "image_url": "/static/catalog/dairy_grocery.jpg",
+                "regular_price": Decimal("4200.00"),
+                "discount_price": Decimal("2290.00"),
+                "quantity": Decimal("7"),
+                "hours_ahead": 60,
+            },
+            {
+                "name": "Балғын багет және фермерлік ірімшік жиынтығы",
+                "category_slug": "bakery",
+                "unit": "piece",
+                "description": "Қытырлақ француз багеті мен гауда ірімшігі (200 г) — таңғы асқа дайын сет.",
+                "image_url": "/static/catalog/bakery_croissant.jpg",
+                "regular_price": Decimal("2300.00"),
+                "discount_price": Decimal("1190.00"),
+                "quantity": Decimal("8"),
+                "hours_ahead": 32,
             },
         ],
     },
@@ -274,7 +394,15 @@ def seed_marketplace() -> dict[str, int]:
     updated_batches = 0
 
     with SessionLocal() as db:
-        categories = {c.slug: c for c in db.scalars(select(Category)).all()}
+        # Ensure all 9 categories (including drinks) exist in PostgreSQL
+        existing_cats = {c.slug: c for c in db.scalars(select(Category)).all()}
+        for slug, name in SEED_CATEGORIES:
+            if slug not in existing_cats:
+                cat_obj = Category(name=name, slug=slug, is_active=True)
+                db.add(cat_obj)
+                db.flush()
+                existing_cats[slug] = cat_obj
+        categories = existing_cats
         default_hash = hash_password(demo_password)
 
         for spec in SEED_STORES:
@@ -328,7 +456,7 @@ def seed_marketplace() -> dict[str, int]:
                     )
                     .order_by(InventoryBatch.created_at.desc())
                 )
-                target_expiry = now + timedelta(hours=item["hours_ahead"])
+                target_expiry = now + timedelta(hours=max(24, item["hours_ahead"]))
                 if existing_batch is None:
                     product = Product(
                         name=item["name"],
@@ -358,26 +486,39 @@ def seed_marketplace() -> dict[str, int]:
                     existing_batch.product.image_url = item["image_url"]
                     if cat and existing_batch.product.category_id is None:
                         existing_batch.product.category_id = cat.id
-                    if existing_batch.expires_at <= now + timedelta(hours=2):
+                    if existing_batch.expires_at <= now + timedelta(hours=8):
                         existing_batch.expires_at = target_expiry
                         if existing_batch.status == "expired" and existing_batch.quantity_available > 0:
                             existing_batch.status = "active"
                         updated_batches += 1
 
-        # Backfill photos for any legacy seeded batches without an image_url
+        # Backfill photos, categories, and freshness for legacy seeded batches
         legacy_batches = db.scalars(
             select(InventoryBatch)
             .join(InventoryBatch.product)
-            .where(Product.image_url.is_(None), InventoryBatch.status == "active")
+            .where(InventoryBatch.status == "active")
         ).all()
         for lb in legacy_batches:
             nm = lb.product.name.lower()
-            if any(w in nm for w in ("нан", "круассан", "хлеб", "булоч")):
-                lb.product.image_url = "/static/catalog/bakery_croissant.jpg"
-            elif any(w in nm for w in ("сүзб", "қаймақ", "сүт", "молок", "сыр")):
-                lb.product.image_url = "/static/catalog/dairy_grocery.jpg"
-            else:
-                lb.product.image_url = "/static/catalog/plov_kazakh.jpg"
+            if lb.product.image_url is None:
+                if any(w in nm for w in ("нан", "круассан", "хлеб", "булоч")):
+                    lb.product.image_url = "/static/catalog/bakery_croissant.jpg"
+                elif any(w in nm for w in ("сүзб", "қаймақ", "сүт", "молок", "сыр")):
+                    lb.product.image_url = "/static/catalog/dairy_grocery.jpg"
+                elif any(w in nm for w in ("шырын", "сусын", "лимонад", "морс", "латте", "сок", "напит")):
+                    lb.product.image_url = "/static/catalog/drinks_fresh.jpg"
+                else:
+                    lb.product.image_url = "/static/catalog/plov_kazakh.jpg"
+            if lb.product.category_id is None:
+                if any(w in nm for w in ("нан", "круассан", "хлеб", "булоч", "багет")):
+                    lb.product.category_id = categories["bakery"].id
+                elif any(w in nm for w in ("сүзб", "қаймақ", "сүт", "молок", "сыр")):
+                    lb.product.category_id = categories["dairy"].id
+                elif any(w in nm for w in ("шырын", "сусын", "лимонад", "морс", "латте", "сок")):
+                    lb.product.category_id = categories["drinks"].id
+            if lb.expires_at <= now + timedelta(hours=6) and lb.quantity_available > 0:
+                lb.expires_at = now + timedelta(hours=36)
+                updated_batches += 1
 
         # Optional admin creation when explicitly configured via env vars (no hardcoded secrets in code!)
         admin_email = os.getenv("OBALAI_ADMIN_EMAIL")

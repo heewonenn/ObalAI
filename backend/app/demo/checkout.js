@@ -6,6 +6,12 @@ import {
   formatMoney,
   formatQty,
   fulfillmentLabel,
+  getLang,
+  localizeCategoryName,
+  localizeCity,
+  localizeProductDesc,
+  localizeProductName,
+  localizeStoreName,
   orderStatusLabel,
   paymentMethodLabel,
   paymentStatusLabel,
@@ -283,9 +289,15 @@ export function createCheckout({
       detailMedia.replaceChildren(createProductImage(batch.product.image_url, batch.product.name, { eager: true }));
     }
     detailVenue.textContent = venueTypeLabel(batch.store.store_type);
+    const pName = localizeProductName(batch.product.name);
+    const pDesc = localizeProductDesc(batch.product.name, batch.product.description);
+    const cName = localizeCategoryName(batch.product.category_slug, batch.product.category_name);
+    const sName = localizeStoreName(batch.store.name);
+    const sCity = localizeCity(batch.store.city);
+
     if (detailCategory) {
-      detailCategory.textContent = batch.product.category_name || "";
-      detailCategory.hidden = !batch.product.category_name;
+      detailCategory.textContent = cName || "";
+      detailCategory.hidden = !cName;
     }
     detailUnit.textContent = unit;
     detailDiscount.textContent = `−${pct}%`;
@@ -294,8 +306,8 @@ export function createCheckout({
       detailUrgency.textContent = expPill.text;
       detailUrgency.dataset.urgent = String(expPill.urgent);
     }
-    detailTitle.textContent = batch.product.name;
-    detailDescription.textContent = batch.product.description || t("detail_no_desc");
+    detailTitle.textContent = pName;
+    detailDescription.textContent = pDesc || t("detail_no_desc");
     detailExpiry.textContent = t("detail_expiry", { date: formatDate(batch.expires_at) });
     detailStock.textContent = t("detail_stock", { qty: formatQty(avail), unit });
     detailPrice.textContent = `${formatMoney(disc)} ₸`;
@@ -304,8 +316,8 @@ export function createCheckout({
     detailSavings.textContent = t("detail_savings", { amount: formatMoney(Math.max(0, reg - disc)) });
     detailSavings.hidden = reg <= disc;
 
-    detailStoreName.textContent = `${batch.store.name} · ${venueTypeLabel(batch.store.store_type)}`;
-    detailStoreAddress.textContent = `${batch.store.city}, ${batch.store.address}`;
+    detailStoreName.textContent = `${sName} · ${venueTypeLabel(batch.store.store_type)}`;
+    detailStoreAddress.textContent = `${sCity}, ${batch.store.address}`;
     if (detailStoreHours) {
       detailStoreHours.textContent = batch.store.working_hours
         ? t("detail_working_hours", { hours: batch.store.working_hours })
@@ -414,8 +426,8 @@ export function createCheckout({
       const header = createElement("div", "checkout-store-header");
       const titleWrap = createElement("div");
       const badge = createElement("span", "venue-pill-sm", venueTypeLabel(group.storeType));
-      const storeTitle = createElement("h3", "", group.storeName);
-      const storeMeta = createElement("p", "product-meta", `${group.storeCity}, ${group.storeAddress}`);
+      const storeTitle = createElement("h3", "", localizeStoreName(group.storeName));
+      const storeMeta = createElement("p", "product-meta", `${localizeCity(group.storeCity)}, ${group.storeAddress}`);
       titleWrap.append(badge, storeTitle, storeMeta);
       header.append(titleWrap);
       box.append(header);
@@ -424,13 +436,14 @@ export function createCheckout({
       ul.setAttribute("role", "list");
       for (const item of group.items) {
         const unit = unitLabel(item.unit);
+        const itemTitle = localizeProductName(item.name);
         const li = createElement("li", "checkout-item");
         const left = createElement("div", "checkout-item-left");
         const thumb = createElement("div", "checkout-thumb");
-        thumb.append(createProductImage(item.imageUrl, item.name));
+        thumb.append(createProductImage(item.imageUrl, itemTitle));
         const info = createElement("div", "checkout-item-info");
         info.append(
-          createElement("strong", "", item.name),
+          createElement("strong", "", itemTitle),
           createElement(
             "p",
             "product-meta",
@@ -729,11 +742,25 @@ export function createCheckout({
 
   updateBadge();
 
+  async function refreshDetailLanguage() {
+    if (!activeDetailBatch) return;
+    try {
+      const fresh = await api(
+        `/api/catalog/${encodeURIComponent(activeDetailBatch.batch_id)}?lang=${encodeURIComponent(getLang())}`,
+      );
+      if (fresh) activeDetailBatch = fresh;
+    } catch {
+      // keep existing batch if offline
+    }
+    renderDetailContent();
+  }
+
   return {
     addBatch,
     addBundle,
     openDetail,
     renderDetailContent,
+    refreshDetailLanguage,
     syncDetailActionButtons,
     renderCheckout,
     renderConfirmation,

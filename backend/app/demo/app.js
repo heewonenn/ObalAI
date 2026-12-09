@@ -11,6 +11,11 @@ import {
   formatQty,
   getLang,
   initConfirmDialog,
+  localizeCategoryName,
+  localizeCity,
+  localizeProductDesc,
+  localizeProductName,
+  localizeStoreName,
   onLangChange,
   roleLabel,
   setLang,
@@ -58,6 +63,7 @@ const authFeedback = byId("auth-feedback");
 const catalogSearch = byId("catalog-search");
 const catalogFilters = byId("catalog-filters");
 const filterCategorySelect = byId("filter-category");
+const categoryPills = byId("category-pills");
 const filtersReset = byId("filters-reset");
 const venuePills = byId("venue-pills");
 const catalogList = byId("catalog-list");
@@ -494,8 +500,9 @@ authDialog?.addEventListener("cancel", (e) => {
 
 async function loadCategories() {
   try {
-    categories = (await api("/api/categories")) || [];
+    categories = (await api(`/api/categories?lang=${encodeURIComponent(getLang())}`)) || [];
     renderCategoryOptions();
+    renderCategoryPills();
     sellerPortal.populateCategorySelects();
   } catch {
     categories = [];
@@ -513,10 +520,45 @@ function renderCategoryOptions() {
   for (const cat of categories) {
     const opt = document.createElement("option");
     opt.value = cat.slug;
-    opt.textContent = cat.name;
+    opt.textContent = cat.icon ? `${cat.icon} ${cat.name}` : cat.name;
     filterCategorySelect.append(opt);
   }
   if (prev) filterCategorySelect.value = prev;
+}
+
+function renderCategoryPills() {
+  if (!categoryPills) return;
+  const currentSlug = filterCategorySelect?.value || "";
+  const totalCount = categories.reduce((acc, c) => acc + Number(c.active_count || 0), 0);
+  const frag = document.createDocumentFragment();
+
+  const makePill = (slug, label, count) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `category-pill ${currentSlug === slug ? "active" : ""}`;
+    btn.dataset.categorySlug = slug;
+    const textSpan = createElement("span", "", label);
+    btn.append(textSpan);
+    if (count > 0) {
+      btn.append(createElement("span", "category-pill-count", String(count)));
+    }
+    return btn;
+  };
+
+  frag.append(makePill("", t("category_catalog_all"), totalCount));
+  for (const cat of categories) {
+    const label = cat.icon ? `${cat.icon} ${cat.name}` : cat.name;
+    frag.append(makePill(cat.slug, label, Number(cat.active_count || 0)));
+  }
+  categoryPills.replaceChildren(frag);
+}
+
+function syncCategoryPillState() {
+  if (!categoryPills) return;
+  const currentSlug = filterCategorySelect?.value || "";
+  categoryPills.querySelectorAll("[data-category-slug]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.categorySlug === currentSlug);
+  });
 }
 
 function buildProductCard(batch) {
@@ -555,23 +597,29 @@ function buildProductCard(batch) {
   // Card body
   const copy = createElement("div", "product-copy");
 
+  const pName = localizeProductName(batch.product.name);
+  const pDesc = localizeProductDesc(batch.product.name, batch.product.description);
+  const cName = localizeCategoryName(batch.product.category_slug, batch.product.category_name);
+  const sName = localizeStoreName(batch.store.name);
+  const sCity = localizeCity(batch.store.city);
+
   const tagsRow = createElement("div", "card-tags");
   tagsRow.append(createElement("span", "venue-pill-sm", venueTypeLabel(batch.store.store_type)));
-  if (batch.product.category_name) {
-    tagsRow.append(createElement("span", "category-pill-sm", batch.product.category_name));
+  if (cName) {
+    tagsRow.append(createElement("span", "category-pill-sm", cName));
   }
   copy.append(tagsRow);
 
-  const titleEl = createElement("h3", "", batch.product.name);
+  const titleEl = createElement("h3", "", pName);
   titleEl.addEventListener("click", () => checkout.openDetail(batch));
   titleEl.style.cursor = "pointer";
   copy.append(titleEl);
 
-  if (batch.product.description) {
-    copy.append(createElement("p", "product-description", batch.product.description));
+  if (pDesc) {
+    copy.append(createElement("p", "product-description", pDesc));
   }
 
-  copy.append(createElement("p", "product-meta", `${batch.store.name} · ${batch.store.city}`));
+  copy.append(createElement("p", "product-meta", `${sName} · ${sCity}`));
 
   const price = createElement("div", "product-price");
   price.append(createElement("strong", "", `${formatMoney(disc)} ₸`));
@@ -664,6 +712,7 @@ async function loadCatalog({ append = false } = {}) {
     limit: String(PAGE_SIZE),
     offset: String(catalogOffset),
     sort: sortFilter,
+    lang: getLang(),
   });
   if (catalogQuery) params.set("q", catalogQuery);
   if (selectedVenueType) params.set("store_type", selectedVenueType);
@@ -772,6 +821,18 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const offersLink = event.target.closest('a[href="#offers"]');
+  if (offersLink) {
+    event.preventDefault();
+    if (view !== "catalog") {
+      navigate("catalog", true);
+    } else {
+      if (loadedBatches.length === 0) void loadCatalog();
+      byId("offers")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return;
+  }
+
   const trigger = event.target.closest("[data-view], [data-auth], [data-auth-close]");
   if (!trigger) return;
   if (trigger.hasAttribute("data-auth-close")) {
@@ -794,6 +855,16 @@ for (const id of ["header-ai-btn", "hero-ai-btn", "ai-panel-assistant", "floatin
 signOutBtn?.addEventListener("click", () => {
   saveSession(null, null);
   navigate("catalog");
+});
+
+// Category catalog pills (Drinks, Bread, Dairy, Meals, etc.)
+categoryPills?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-category-slug]");
+  if (!btn) return;
+  const slug = btn.dataset.categorySlug || "";
+  if (filterCategorySelect) filterCategorySelect.value = slug;
+  syncCategoryPillState();
+  loadCatalog();
 });
 
 // Venue-type filter pills
@@ -821,7 +892,10 @@ catalogFilters?.addEventListener("submit", (e) => {
   loadCatalog();
 });
 catalogFilters?.querySelectorAll("select").forEach((sel) => {
-  sel.addEventListener("change", () => loadCatalog());
+  sel.addEventListener("change", () => {
+    if (sel === filterCategorySelect) syncCategoryPillState();
+    loadCatalog();
+  });
 });
 filtersReset?.addEventListener("click", () => {
   catalogSearch.reset();
@@ -830,6 +904,7 @@ filtersReset?.addEventListener("click", () => {
   venuePills?.querySelectorAll("[data-venue-filter]").forEach((b) => {
     b.classList.toggle("active", b.dataset.venueFilter === "");
   });
+  syncCategoryPillState();
   loadCatalog();
 });
 catalogMore?.addEventListener("click", () => loadCatalog({ append: true }));
@@ -837,11 +912,11 @@ catalogMore?.addEventListener("click", () => loadCatalog({ append: true }));
 window.addEventListener("popstate", () => showView(viewFromHash()));
 
 // Re-render all dynamic views when user switches language (KZ / RU / EN)
-onLangChange(() => {
-  renderCategoryOptions();
+onLangChange(async () => {
+  await loadCategories();
   renderSession();
-  renderCatalogCards();
-  checkout.renderDetailContent();
+  await loadCatalog();
+  await checkout.refreshDetailLanguage();
   checkout.renderCheckout();
   checkout.renderConfirmation();
   aiFeatures.onLanguageUpdated();

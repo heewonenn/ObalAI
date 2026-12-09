@@ -41,6 +41,8 @@ const TRANSLATIONS = {
 
     catalog_title: "Қолжетімді ұсыныстар",
     catalog_count: "{count} ұсыныс",
+    category_catalog_title: "Өнімдер каталогы (санат бойынша)",
+    category_catalog_all: "✨ Барлығы",
     catalog_search_placeholder: "Тағам, мейрамхана немесе сипаттама іздеу…",
     catalog_search_btn: "Іздеу",
     catalog_clear_aria: "Іздеуді тазалау",
@@ -442,6 +444,8 @@ const TRANSLATIONS = {
 
     catalog_title: "Доступные предложения",
     catalog_count: "{count} предложений",
+    category_catalog_title: "Каталог по категориям",
+    category_catalog_all: "✨ Все",
     catalog_search_placeholder: "Поиск блюда, ресторана или описания…",
     catalog_search_btn: "Найти",
     catalog_clear_aria: "Очистить поиск",
@@ -843,6 +847,8 @@ const TRANSLATIONS = {
 
     catalog_title: "Available offers",
     catalog_count: "{count} offers",
+    category_catalog_title: "Browse by category",
+    category_catalog_all: "✨ All",
     catalog_search_placeholder: "Search dishes, restaurants, or keywords…",
     catalog_search_btn: "Search",
     catalog_clear_aria: "Clear search",
@@ -1558,3 +1564,225 @@ export const VENUE_TYPES = [
   "supermarket",
   "grocery",
 ];
+
+// ==================== UNIVERSAL MULTILINGUAL CATALOG LOCALIZATION (KK / RU / EN) ====================
+
+const CATEGORY_CATALOG_I18N = {
+  drinks: { icon: "🥤", kk: "Сусындар", ru: "Напитки", en: "Drinks" },
+  bakery: { icon: "🥐", kk: "Нан және тоқаштар", ru: "Хлеб и выпечка", en: "Bread & Bakery" },
+  dairy: { icon: "🥛", kk: "Сүт өнімдері", ru: "Молочные продукты", en: "Dairy" },
+  "restaurant-meals": { icon: "🍽️", kk: "Мейрамхана тағамдары", ru: "Ресторанные блюда", en: "Restaurant Meals" },
+  "ready-meals": { icon: "🥗", kk: "Дайын тағамдар", ru: "Готовая еда и салаты", en: "Ready Meals" },
+  "desserts-coffee": { icon: "🍰", kk: "Тәттілер мен кофе", ru: "Десерты и кофе", en: "Desserts & Coffee" },
+  produce: { icon: "🍅", kk: "Көкөністер мен жемістер", ru: "Овощи и фрукты", en: "Fruits & Veggies" },
+  groceries: { icon: "🛒", kk: "Азық-түлік", ru: "Бакалея", en: "Groceries" },
+  "surprise-boxes": { icon: "🎁", kk: "Сюрприз-бокстар", ru: "Сюрприз-боксы", en: "Surprise Boxes" },
+};
+
+const PRODUCT_CATALOG_I18N = [
+  {
+    kk: { name: "Ташкент палауы (сиыр етімен)", desc: "Балғын сиыр еті, сары сәбіз, ноқат және дәмдеуіштермен қазанда пісірілген палау + тандыр нан." },
+    ru: { name: "Ташкентский плов (с говядиной)", desc: "Плов из казана со свежей говядиной, жёлтой морковью, нутом и специями + тандырная лепёшка." },
+    en: { name: "Tashkent Beef Pilaf (Plov)", desc: "Slow-cooked cauldron pilaf with tender beef, yellow carrots, chickpeas, spices, and tandoor bread." },
+  },
+  {
+    kk: { name: "Қолдан жасалған етті манты (5 дана) + қаймақ", desc: "Буға пісірілген ірі манты, сиыр еті мен пияз салмасы, фермерлік қаймақпен." },
+    ru: { name: "Домашние мясные манты (5 шт) + сметана", desc: "Крупные манты на пару с рубленой говядиной и луком, подаются с фермерской сметаной." },
+    en: { name: "Handmade Beef Manty Dumplings (5 pcs) + Sour Cream", desc: "Steamed Central Asian dumplings filled with chopped beef and onion, served with farm sour cream." },
+  },
+  {
+    kk: { name: "Мейрамхана кешкі Сюрприз-боксы (2 порция)", desc: "Бас аспаздың бүгінгі 2 ыстық тағамы мен салаты — тағам ысырабын азайтатын тиімді сет." },
+    ru: { name: "Вечерний Сюрприз-бокс от ресторана (2 порции)", desc: "2 горячих блюда и салат дня от шеф-повара — выгодный набор для спасения еды." },
+    en: { name: "Chef's Evening Surprise Box (2 Portions)", desc: "Two hot main dishes and a fresh salad of the day curated by the chef to prevent food waste." },
+  },
+  {
+    kk: { name: "Неаполитан Маргарита пиццасы (32 см)", desc: "Отын пешінде піскен жұқа қамыр, моцарелла ірімшігі, жаңа базилик және томат соусы." },
+    ru: { name: "Неаполитанская пицца Маргарита (32 см)", desc: "Тонкое тесто из дровяной печи, сыр моцарелла, свежий базилик и томатный соус." },
+    en: { name: "Neapolitan Margherita Pizza (32 cm)", desc: "Wood-fired thin crust pizza with fresh mozzarella, basil leaves, and rich tomato sauce." },
+  },
+  {
+    kk: { name: "Гриль лосось және Цезарь салаты", desc: "Грильде қуырылған лосось филесі, қытырлақ ромэн салаты және пармезан." },
+    ru: { name: "Лосось на гриле и салат Цезарь", desc: "Филе лосося на гриле с хрустящим салатом ромэн и сыром пармезан." },
+    en: { name: "Grilled Salmon & Caesar Salad", desc: "Char-grilled salmon fillet served with crisp romaine lettuce, parmesan, and Caesar dressing." },
+  },
+  {
+    kk: { name: "Блэк Ангус бургер + картоп фри", desc: "Шырынды мрамор сиыр етінен котлет, чеддер, бриошь наны және үй соусы." },
+    ru: { name: "Бургер Блэк Ангус + картофель фри", desc: "Сочная котлета из мраморной говядины, сыр чеддер, булочка бриошь и фирменный соус." },
+    en: { name: "Black Angus Burger + Crispy Fries", desc: "Juicy marbled beef patty, melted cheddar, toasted brioche bun, house sauce, and golden fries." },
+  },
+  {
+    kk: { name: "Филадельфия ролл сеті (16 дана)", desc: "Норвегиялық лосось, крем-чиз және балғын қиярмен 2 толық ролл." },
+    ru: { name: "Сет роллов Филадельфия (16 шт)", desc: "2 полноценных ролла с норвежским лососем, крем-чизом и свежим огурцом." },
+    en: { name: "Philadelphia Sushi Roll Set (16 pcs)", desc: "Two full sushi rolls made with Norwegian salmon, creamy cheese, and crisp cucumber." },
+  },
+  {
+    kk: { name: "Поке-боул лосось және авокадомен", desc: "Жапон күріші, балғын лосось, піскен авокадо, эдамаме және кунжут соусы." },
+    ru: { name: "Поке-боул с лососем и авокадо", desc: "Японский рис, свежий лосось, спелый авокадо, эдамаме и кунжутный соус." },
+    en: { name: "Salmon & Avocado Poke Bowl", desc: "Japanese rice bowl topped with fresh salmon, ripe avocado, edamame, and sesame dressing." },
+  },
+  {
+    kk: { name: "Сан-Себастьян чизкейкі + капучино", desc: "Кілегейлі испан чизкейкі бельгиялық шоколад соусымен және балғын кофе." },
+    ru: { name: "Чизкейк Сан-Себастьян + капучино", desc: "Нежный сливочный испанский чизкейк с бельгийским шоколадом и свежим капучино." },
+    en: { name: "San Sebastian Cheesecake + Cappuccino", desc: "Creamy Basque burnt cheesecake drizzled with Belgian chocolate paired with fresh cappuccino." },
+  },
+  {
+    kk: { name: "Десерт Сюрприз-боксы (3 тәтті)", desc: "Күннің үздік 3 авторлық пирожныйы мен жидек тарты — 48% жеңілдік." },
+    ru: { name: "Десертный Сюрприз-бокс (3 сладости)", desc: "3 лучших авторских пирожных дня и ягодный тарт со скидкой 48%." },
+    en: { name: "Pastry Chef's Dessert Surprise Box (3 Treats)", desc: "Three artisan pastries and a fresh berry tart selected daily at 48% off." },
+  },
+  {
+    kk: { name: "Жасыл боул авокадо және киноамен", desc: "Киноа, авокадо, черри қызанағы, микрокөк және лимон-зәйтүн тұздығы." },
+    ru: { name: "Зелёный боул с авокадо и киноа", desc: "Киноа, авокадо, томаты черри, микрозелень и лимонно-оливковая заправка." },
+    en: { name: "Green Quinoa & Avocado Bowl", desc: "Wholesome quinoa, ripe avocado, cherry tomatoes, microgreens, and lemon-olive oil dressing." },
+  },
+  {
+    kk: { name: "Француз круассан жиынтығы (3 дана)", desc: "Таза сары маймен пісірілген қытырлақ круассандар — кешкі партия." },
+    ru: { name: "Набор французских круассанов (3 шт)", desc: "Хрустящие круассаны на натуральном сливочном масле — свежая вечерняя партия." },
+    en: { name: "French Butter Croissant Box (3 pcs)", desc: "Flaky golden croissants baked with pure butter — evening bakery batch." },
+  },
+  {
+    kk: { name: "Ашытқылы қол наны (Sourdough)", desc: "Бүгін таңертең тас пеште піскен табиғи ашытқылы нан." },
+    ru: { name: "Ремесленный хлеб на закваске (Sourdough)", desc: "Натуральный хлеб на закваске, испечённый сегодня утром в каменной печи." },
+    en: { name: "Artisan Sourdough Loaf", desc: "Naturally leavened sourdough bread baked fresh this morning in a stone deck oven." },
+  },
+  {
+    kk: { name: "Фермерлік сүт + сүзбе 5% жиынтығы", desc: "Табиғи фермерлік сүт 1 л және 5% сүзбе 250 г, салқын сөреде сақталған." },
+    ru: { name: "Фермерское молоко + творог 5% (набор)", desc: "Натуральное фермерское молоко 1 л и творог 5% (250 г) с охлаждаемой витрины." },
+    en: { name: "Farm Milk (1 L) + 5% Cottage Cheese Set", desc: "Fresh farm whole milk (1 L) paired with 5% cottage cheese (250 g), kept chilled." },
+  },
+  {
+    kk: { name: "Жаңа көкөніс пен көк себеті (2 кг)", desc: "Піскен қызанақ, қияр, сәбіз және жаңа көкшөп жиынтығы." },
+    ru: { name: "Корзина свежих овощей и зелени (2 кг)", desc: "Спелые томаты, огурцы, морковь и пучок ароматной свежей зелени." },
+    en: { name: "Fresh Vegetables & Herbs Basket (2 kg)", desc: "Seasonal selection of ripe tomatoes, cucumbers, carrots, and fresh garden herbs." },
+  },
+  {
+    kk: { name: "Жаңа сығылған апельсин шырыны (0.5 л)", desc: "Қантсыз 100% табиғи апельсин фреші, бүгін таңертең құйылған." },
+    ru: { name: "Свежевыжатый апельсиновый сок (0.5 л)", desc: "100% натуральный апельсиновый фреш без сахара, отжатый сегодня утром." },
+    en: { name: "Freshly Squeezed Orange Juice (0.5 L)", desc: "100% pure cold-pressed orange juice with no added sugar, bottled this morning." },
+  },
+  {
+    kk: { name: "Мұзды латте + матча жиынтығы (2 стақан)", desc: "Specialty арабикадан мұзды латте және жапон матча-латтесі — қос сусын сеті." },
+    ru: { name: "Айс-латте + матча-латте сет (2 стакана)", desc: "Освежающий айс-латте из спешелти-арабики и нежный японский матча-латте." },
+    en: { name: "Iced Latte & Matcha Latte Duo (2 Cups)", desc: "Specialty arabica iced latte paired with creamy ceremonial-grade Japanese matcha latte." },
+  },
+  {
+    kk: { name: "Үй лимонады: манго-маракуйя (1 л)", desc: "Жаңа манго пюресі, маракуйя, жалбыз және газдалған судан жасалған салқын сусын." },
+    ru: { name: "Домашний лимонад: манго-маракуйя (1 л)", desc: "Освежающий авторский лимонад с пюре манго, маракуйей и свежей мятой." },
+    en: { name: "Homemade Mango-Passionfruit Lemonade (1 L)", desc: "Sparkling house-made lemonade crafted with mango puree, passionfruit, and fresh mint." },
+  },
+  {
+    kk: { name: "Табиғи алма-жидек морсы (1 л)", desc: "Алматы апорты мен орман жидектерінен қайнатылған дәруменді салқын морс." },
+    ru: { name: "Натуральный яблочно-ягодный морс (1 л)", desc: "Витаминный домашний морс из алматинских яблок и лесных ягод без консервантов." },
+    en: { name: "Natural Apple & Forest Berry Fruit Drink (1 L)", desc: "Refreshing homemade fruit drink brewed from Almaty apples and wild berries." },
+  },
+  {
+    kk: { name: "Мерекелік макаронс жиынтығы (6 дана)", desc: "Пісте, таңқурай, ваниль және шоколад дәмді француз макаронстары." },
+    ru: { name: "Набор французских макаронс (6 шт)", desc: "Ассорти нежных макаронс: фисташка, малина, мадагаскарская ваниль и шоколад." },
+    en: { name: "Artisan French Macarons Box (6 pcs)", desc: "Assorted pistachio, raspberry, Madagascar vanilla, and dark chocolate macarons." },
+  },
+  {
+    kk: { name: "Құлпынайлы мильфей + шәй сеті", desc: "Қытырлақ қабатты қамыр, ваниль кремі, балғын құлпынай және хош иісті шәй." },
+    ru: { name: "Клубничный мильфей + чайный сет", desc: "Хрустящее слоёное тесто с ванильным кремом, свежей клубникой и ароматным чаем." },
+    en: { name: "Strawberry Mille-Feuille + Tea Set", desc: "Crisp caramelized puff pastry layered with vanilla custard, fresh strawberries, and tea." },
+  },
+  {
+    kk: { name: "Органикалық зәйтүн майы мен паста жиынтығы", desc: "Extra Virgin зәйтүн майы (250 мл), итальян пастасы (500 г) және песто соусы." },
+    ru: { name: "Набор: оливковое масло и паста", desc: "Оливковое масло Extra Virgin (250 мл), итальянская паста (500 г) и соус песто." },
+    en: { name: "Organic Olive Oil & Italian Pasta Pack", desc: "Extra Virgin olive oil (250 ml), artisanal durum wheat pasta (500 g), and basil pesto." },
+  },
+  {
+    kk: { name: "Балғын багет және фермерлік ірімшік жиынтығы", desc: "Қытырлақ француз багеті мен гауда ірімшігі (200 г) — таңғы асқа дайын сет." },
+    ru: { name: "Свежий багет и фермерский сыр (набор)", desc: "Хрустящий французский багет и выдержанный сыр гауда (200 г) — идеально к завтраку." },
+    en: { name: "Fresh French Baguette & Farm Cheese Set", desc: "Crusty freshly baked baguette paired with aged farm Gouda cheese (200 g)." },
+  },
+  {
+    aliases: ["нан"],
+    kk: { name: "Бидай наны", desc: "Жоғары сұрыпты бидай ұнынан пісірілген жұмсақ жаңа нан." },
+    ru: { name: "Пшеничный хлеб", desc: "Мягкий свежий хлеб из пшеничной муки высшего сорта." },
+    en: { name: "Fresh Wheat Bread", desc: "Soft freshly baked wheat loaf made from premium flour." },
+  },
+  {
+    kk: { name: "Ашытқылы нан", desc: "Бүгін таңертең піскен қол наны, табиғи ашытқымен." },
+    ru: { name: "Хлеб на закваске", desc: "Ремесленный хлеб на натуральной закваске, испечён сегодня утром." },
+    en: { name: "Country Sourdough Bread", desc: "Handmade country loaf baked this morning with natural starter." },
+  },
+  {
+    aliases: ["круассан жиынтығы"],
+    kk: { name: "Круассан жиынтығы (2 дана)", desc: "2 дана майлы круассан, дәмхананың кешкі партиясы." },
+    ru: { name: "Набор круассанов (2 шт)", desc: "2 свежих сливочных круассана, вечерняя партия пекарни." },
+    en: { name: "Butter Croissant Duo (2 pcs)", desc: "Two freshly baked butter croissants from today's bakery batch." },
+  },
+  {
+    kk: { name: "Қаймақ President 20%", desc: "Қою табиғи қаймақ, 350 г." },
+    ru: { name: "Сметана President 20%", desc: "Густая натуральная сметана, 350 г." },
+    en: { name: "President 20% Sour Cream (350 g)", desc: "Rich, creamy natural sour cream, 350 g tub." },
+  },
+  {
+    aliases: ["сүзбе эмиль 5% 180 г"],
+    kk: { name: "Сүзбе Эмиль 5% (180 г)", desc: "Балғын сүзбе, салқын сөреде сақталған." },
+    ru: { name: "Творог Эмиль 5% (180 г)", desc: "Свежий зернистый творог с охлаждаемой полки." },
+    en: { name: "Emil 5% Cottage Cheese (180 g)", desc: "Fresh low-fat cottage cheese stored chilled." },
+  },
+];
+
+const PRODUCT_LOOKUP = new Map();
+for (const entry of PRODUCT_CATALOG_I18N) {
+  for (const loc of ["kk", "ru", "en"]) {
+    PRODUCT_LOOKUP.set(entry[loc].name.toLowerCase(), entry);
+  }
+  for (const alias of entry.aliases || []) {
+    PRODUCT_LOOKUP.set(alias.toLowerCase(), entry);
+  }
+}
+
+const CITY_I18N = {
+  алматы: { kk: "Алматы", ru: "Алматы", en: "Almaty" },
+  almaty: { kk: "Алматы", ru: "Алматы", en: "Almaty" },
+  астана: { kk: "Астана", ru: "Астана", en: "Astana" },
+  astana: { kk: "Астана", ru: "Астана", en: "Astana" },
+  шымкент: { kk: "Шымкент", ru: "Шымкент", en: "Shymkent" },
+  shymkent: { kk: "Шымкент", ru: "Шымкент", en: "Shymkent" },
+};
+
+const STORE_I18N = {
+  "күнде нан & дәмхана": { kk: "Күнде нан & Дәмхана", ru: "Күнде нан & Пекарня", en: "Kunde Nan & Bakery" },
+  "күнде нан & пекарня": { kk: "Күнде нан & Дәмхана", ru: "Күнде нан & Пекарня", en: "Kunde Nan & Bakery" },
+  "kunde nan & bakery": { kk: "Күнде нан & Дәмхана", ru: "Күнде нан & Пекарня", en: "Kunde Nan & Bakery" },
+  "ecofresh супермаркет": { kk: "EcoFresh Супермаркет", ru: "EcoFresh Супермаркет", en: "EcoFresh Supermarket" },
+  "ecofresh supermarket": { kk: "EcoFresh Супермаркет", ru: "EcoFresh Супермаркет", en: "EcoFresh Supermarket" },
+  "duken 24 эко-дүкен": { kk: "Duken 24 Эко-дүкен", ru: "Duken 24 Эко-маркет", en: "Duken 24 Eco Grocery" },
+  "duken 24 эко-маркет": { kk: "Duken 24 Эко-дүкен", ru: "Duken 24 Эко-маркет", en: "Duken 24 Eco Grocery" },
+  "duken 24 eco grocery": { kk: "Duken 24 Эко-дүкен", ru: "Duken 24 Эко-маркет", en: "Duken 24 Eco Grocery" },
+  "фермаг": { kk: "Фермаг", ru: "Фермаг", en: "Fermag Farm Market" },
+  "fermag farm market": { kk: "Фермаг", ru: "Фермаг", en: "Fermag Farm Market" },
+};
+
+export function localizeProductName(name) {
+  if (!name) return "";
+  const entry = PRODUCT_LOOKUP.get(String(name).trim().toLowerCase());
+  return entry ? entry[currentLang].name : name;
+}
+
+export function localizeProductDesc(name, desc) {
+  if (!desc) return "";
+  const entry = PRODUCT_LOOKUP.get(String(name || "").trim().toLowerCase());
+  return entry ? entry[currentLang].desc : desc;
+}
+
+export function localizeCategoryName(slug, fallback = "") {
+  const key = String(slug || "").trim().toLowerCase();
+  if (key && CATEGORY_CATALOG_I18N[key]) return CATEGORY_CATALOG_I18N[key][currentLang];
+  return fallback;
+}
+
+export function localizeCity(city) {
+  if (!city) return "";
+  const entry = CITY_I18N[String(city).trim().toLowerCase()];
+  return entry ? entry[currentLang] : city;
+}
+
+export function localizeStoreName(name) {
+  if (!name) return "";
+  const entry = STORE_I18N[String(name).trim().toLowerCase()];
+  return entry ? entry[currentLang] : name;
+}
