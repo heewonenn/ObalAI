@@ -6,6 +6,10 @@ import {
   formatMoney,
   formatQty,
   fulfillmentLabel,
+  getLang,
+  localizeCity,
+  localizeProductName,
+  localizeStoreName,
   orderStatusLabel,
   paymentMethodLabel,
   paymentStatusLabel,
@@ -85,7 +89,7 @@ export function createBuyerPortal({
       return;
     }
     try {
-      const rows = await api("/api/favorites", { authorized: true });
+      const rows = await api(`/api/favorites?lang=${encodeURIComponent(getLang())}`, { authorized: true });
       favsCache = rows || [];
       for (const row of favsCache) {
         if (row.batch?.batch_id) favoriteIds.add(row.batch.batch_id);
@@ -287,7 +291,7 @@ export function createBuyerPortal({
     if (getUser()?.role !== "buyer" || !getToken()) return;
     setFeedback(favsState, t("catalog_loading"));
     try {
-      favsCache = (await api("/api/favorites", { authorized: true })) || [];
+      favsCache = (await api(`/api/favorites?lang=${encodeURIComponent(getLang())}`, { authorized: true })) || [];
       favoriteIds.clear();
       for (const row of favsCache) {
         if (row.batch?.batch_id) favoriteIds.add(row.batch.batch_id);
@@ -330,8 +334,8 @@ export function createBuyerPortal({
         const copy = createElement("div", "product-copy");
         copy.append(
           createElement("span", "venue-pill-sm", venueTypeLabel(b.store.store_type)),
-          createElement("h3", "", b.product.name),
-          createElement("p", "product-meta", `${b.store.name} · ${b.store.city}`),
+          createElement("h3", "", localizeProductName(b.product.name)),
+          createElement("p", "product-meta", `${localizeStoreName(b.store.name)} · ${localizeCity(b.store.city)}`),
         );
         const price = createElement("div", "product-price");
         price.append(createElement("strong", "", `${formatMoney(disc)} ₸`));

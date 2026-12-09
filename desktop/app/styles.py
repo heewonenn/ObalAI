@@ -642,6 +642,42 @@ QFrame#aiPanel {
     border-radius: 18px;
 }
 
+QFrame#categoryCatalogBox {
+    background-color: #fdfcf8;
+    border: 1px solid #d9dacb;
+    border-radius: 16px;
+}
+
+QLabel#categoryCatalogHeading {
+    color: #244a31;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
+QPushButton#categoryChip {
+    background-color: #f4f5ec;
+    border: 1px solid #d5dcc7;
+    color: #232e23;
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+}
+
+QPushButton#categoryChip:hover {
+    background-color: #e8edda;
+    border-color: #244a31;
+}
+
+QPushButton#categoryChip[active="true"] {
+    background-color: #244a31;
+    border-color: #244a31;
+    color: #ffffff;
+    font-weight: 700;
+}
+
 QFrame#aiCard {
     background-color: #fdfcf8;
     border: 1px solid #d5dcc7;

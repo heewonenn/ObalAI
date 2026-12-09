@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
+import os
 from pathlib import Path
+import sys
 from typing import Literal
 from uuid import UUID
 
@@ -20,8 +22,10 @@ from .buyer_orders import router as buyer_orders_router
 from .compare import router as compare_router
 from .database import Base, engine, get_db
 from .dependencies import get_current_user
+from .email_service import OUTBOX_DIR, router as email_router
 from .marketplace import StoreType, router as marketplace_router
 from .models import Store, User
+from .reports import router as reports_router
 from .security import create_access_token, hash_password, verify_password
 from .seller_orders import router as seller_orders_router
 from .uploads import STATIC_ROOT, UPLOADS_DIR, router as uploads_router
@@ -33,6 +37,14 @@ async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     STATIC_ROOT.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
+    if os.getenv("OBALAI_AUTO_SEED", "1") != "0" and "pytest" not in sys.modules:
+        try:
+            from .seed import seed_marketplace
+
+            seed_marketplace()
+        except Exception:
+            pass
     yield
 
 
@@ -46,6 +58,8 @@ app.include_router(ai_assistant_router)
 app.include_router(seller_orders_router)
 app.include_router(admin_router)
 app.include_router(uploads_router)
+app.include_router(email_router)
+app.include_router(reports_router)
 
 
 class RegisterRequest(BaseModel):

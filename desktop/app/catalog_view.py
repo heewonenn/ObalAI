@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -250,6 +250,8 @@ class CatalogView(QWidget):
         self.compare_ids: list[str] = []
         self.favorites_only = False
         self.selected_store_type: str | None = None
+        self.selected_category_slug: str | None = None
+        self.category_chips: dict[str | None, QPushButton] = {}
         self.offset = 0
         self.current_query = ""
         self._last_columns = 3
@@ -424,9 +426,28 @@ class CatalogView(QWidget):
         top_row.addWidget(self.refresh_button)
         offers_layout.addLayout(top_row)
 
+        # --- VISUAL CATEGORY CATALOG (Drinks, Bread, Dairy, Meals, Desserts, etc.) ---
+        self.category_catalog_box = QFrame()
+        self.category_catalog_box.setObjectName("categoryCatalogBox")
+        cat_box_layout = QVBoxLayout(self.category_catalog_box)
+        cat_box_layout.setContentsMargins(16, 12, 16, 14)
+        cat_box_layout.setSpacing(10)
+
+        self.category_catalog_title = QLabel(t("category_catalog_title"))
+        self.category_catalog_title.setObjectName("categoryCatalogHeading")
+        cat_box_layout.addWidget(self.category_catalog_title)
+
+        self.category_chips_grid = QGridLayout()
+        self.category_chips_grid.setSpacing(8)
+        cat_box_layout.addLayout(self.category_chips_grid)
+        offers_layout.addWidget(self.category_catalog_box)
+
         # --- VENUE-TYPE FILTER CHIPS ---
         chips_row = QHBoxLayout()
         chips_row.setSpacing(8)
+        self.venue_filter_lbl = QLabel(t("venue_filter_label"))
+        self.venue_filter_lbl.setObjectName("mutedText")
+        chips_row.addWidget(self.venue_filter_lbl)
         self.venue_chips: dict[str | None, QPushButton] = {}
         for key in (None, *STORE_TYPE_KEYS):
             lbl = t("store_type_all") if key is None else store_type_label(key)
@@ -449,7 +470,7 @@ class CatalogView(QWidget):
 
         self.category_combo = QComboBox()
         self.category_combo.addItem(t("catalog_category_all"), None)
-        self.category_combo.currentIndexChanged.connect(lambda: self.load_catalog(append=False))
+        self.category_combo.currentIndexChanged.connect(self._on_category_combo_changed)
         fb_layout.addWidget(self.category_combo)
 
         self.city_input = QLineEdit()
@@ -604,17 +625,77 @@ class CatalogView(QWidget):
         except ApiError:
             cats = []
         self.categories = cats
-        current = self.category_combo.currentData() if self.category_combo.count() else None
+        current = self.selected_category_slug
         self.category_combo.blockSignals(True)
         self.category_combo.clear()
         self.category_combo.addItem(t("catalog_category_all"), None)
         for cat in self.categories:
-            self.category_combo.addItem(cat["name"], cat["slug"])
+            icon = cat.get("icon", "")
+            label = f"{icon} {cat['name']}".strip() if icon else cat["name"]
+            self.category_combo.addItem(label, cat["slug"])
         if current is not None:
             idx = self.category_combo.findData(current)
             if idx >= 0:
                 self.category_combo.setCurrentIndex(idx)
         self.category_combo.blockSignals(False)
+        self._render_category_chips()
+
+    def _clear_category_chips(self) -> None:
+        while self.category_chips_grid.count():
+            item = self.category_chips_grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        self.category_chips.clear()
+
+    def _render_category_chips(self) -> None:
+        self._clear_category_chips()
+        total_active = sum(int(c.get("active_count", 0)) for c in self.categories)
+        entries: list[tuple[str | None, str]] = [
+            (
+                None,
+                f"{t('category_catalog_all')} ({total_active})" if total_active > 0 else t("category_catalog_all"),
+            )
+        ]
+        for cat in self.categories:
+            icon = cat.get("icon", "🍽️")
+            cnt = int(cat.get("active_count", 0))
+            lbl = f"{icon} {cat['name']} ({cnt})" if cnt > 0 else f"{icon} {cat['name']}"
+            entries.append((cat["slug"], lbl))
+
+        cols = 5
+        for idx, (slug, text) in enumerate(entries):
+            btn = QPushButton(text.replace("&", "&&"))
+            btn.setObjectName("categoryChip")
+            btn.setProperty("active", "true" if slug == self.selected_category_slug else "false")
+            repolish(btn)
+            btn.clicked.connect(lambda _=False, s=slug: self._select_category_slug(s))
+            row, col = divmod(idx, cols)
+            self.category_chips_grid.addWidget(btn, row, col)
+            self.category_chips[slug] = btn
+        for col in range(cols):
+            self.category_chips_grid.setColumnStretch(col, 1)
+
+    def _sync_category_chip_styles(self) -> None:
+        for slug, btn in self.category_chips.items():
+            btn.setProperty("active", "true" if slug == self.selected_category_slug else "false")
+            repolish(btn)
+
+    def _select_category_slug(self, slug: str | None) -> None:
+        self.selected_category_slug = slug
+        self._sync_category_chip_styles()
+        self.category_combo.blockSignals(True)
+        idx = self.category_combo.findData(slug) if slug else 0
+        self.category_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.category_combo.blockSignals(False)
+        self.load_catalog(append=False)
+
+    def _on_category_combo_changed(self) -> None:
+        self.selected_category_slug = self.category_combo.currentData()
+        self._sync_category_chip_styles()
+        self.load_catalog(append=False)
 
     def retranslate_ui(self) -> None:
         self.eyebrow_lbl.setText(t("hero_eyebrow"))
@@ -626,6 +707,8 @@ class CatalogView(QWidget):
         self.ai_open_btn.setText(t("ai_open_assistant"))
         self.ai_refresh_btn.setText(t("refresh"))
         self.catalog_title_lbl.setText(t("catalog_title"))
+        self.category_catalog_title.setText(t("category_catalog_title"))
+        self.venue_filter_lbl.setText(t("venue_filter_label"))
         self.search_input.setPlaceholderText(t("catalog_search_ph"))
         self.clear_button.setToolTip(t("catalog_clear_tip"))
         self.search_button.setText(t("catalog_search_btn"))
@@ -634,8 +717,6 @@ class CatalogView(QWidget):
         for key, chip in self.venue_chips.items():
             chip.setText(t("store_type_all") if key is None else store_type_label(key))
 
-        if self.category_combo.count():
-            self.category_combo.setItemText(0, t("catalog_category_all"))
         self.city_input.setPlaceholderText(t("catalog_city_ph"))
         self._populate_unit_combo()
         self.max_price_input.setPlaceholderText(t("catalog_max_price_ph"))
@@ -652,9 +733,8 @@ class CatalogView(QWidget):
         self.footer.retranslate_ui()
 
         self._update_compare_bar()
-        if self.batches:
-            self.count_label.setText(t("catalog_count", count=len(self.batches)))
-            self._render_cards()
+        self.load_categories()
+        self.load_catalog(append=False)
         self.load_ai_recommendations()
 
     def _select_store_type(self, store_type: str | None) -> None:
@@ -665,9 +745,12 @@ class CatalogView(QWidget):
         self.load_catalog(append=False)
 
     def _scroll_to_offers(self) -> None:
-        self.scroll.ensureWidgetVisible(self.offers_section, 0, 24)
-        bar = self.scroll.verticalScrollBar()
-        bar.setValue(max(0, self.offers_section.y() - 16))
+        if not self.batches:
+            self.load_catalog(append=False)
+        content = self.scroll.widget()
+        if content is not None:
+            pos = self.offers_section.mapTo(content, QPoint(0, 0))
+            self.scroll.verticalScrollBar().setValue(max(0, pos.y() - 16))
 
     def set_search_query(self, text: str) -> None:
         self.search_input.setText(text)
@@ -743,9 +826,11 @@ class CatalogView(QWidget):
         self.city_input.clear()
         self.max_price_input.clear()
         self.selected_store_type = None
+        self.selected_category_slug = None
         for key, chip in self.venue_chips.items():
             chip.setProperty("active", "true" if key is None else "false")
             repolish(chip)
+        self._sync_category_chip_styles()
         self.category_combo.blockSignals(True)
         self.category_combo.setCurrentIndex(0)
         self.category_combo.blockSignals(False)

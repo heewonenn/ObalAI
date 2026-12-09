@@ -9,6 +9,16 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, selectinload
 
+from .catalog_i18n import (
+    CATEGORY_ORDER,
+    category_icon,
+    localize_category_name,
+    localize_city,
+    localize_product_description,
+    localize_product_name,
+    localize_store_name,
+    product_search_corpus,
+)
 from .database import get_db
 from .dependencies import require_seller
 from .models import Category, InventoryBatch, OrderItem, PriceHistory, Product, Store, User
@@ -37,6 +47,8 @@ class CategoryResponse(BaseModel):
     id: UUID
     name: str
     slug: str
+    icon: str = "🍽️"
+    active_count: int = 0
 
 
 class StoreCreate(BaseModel):
@@ -203,25 +215,35 @@ class BatchDeleteResponse(BaseModel):
     archived: bool
 
 
-def serialize_product_summary(product: Product) -> ProductSummary:
+def serialize_product_summary(product: Product, *, lang: str | None = None) -> ProductSummary:
     cat = product.category
+    slug = cat.slug if cat else None
+    cat_name = localize_category_name(slug, cat.name if cat else None, lang) if cat else None
     return ProductSummary(
-        name=product.name,
+        name=localize_product_name(product.name, lang),
         unit=product.unit,
-        description=product.description,
+        description=localize_product_description(product.name, product.description, lang),
         image_url=product.image_url,
-        category_slug=cat.slug if cat else None,
-        category_name=cat.name if cat else None,
+        category_slug=slug,
+        category_name=cat_name,
     )
 
 
-def serialize_batch_response(batch: InventoryBatch) -> BatchResponse:
+def serialize_batch_response(batch: InventoryBatch, *, lang: str | None = None) -> BatchResponse:
+    store_data = StoreSummary.model_validate(batch.store)
+    if lang:
+        store_data = store_data.model_copy(
+            update={
+                "name": localize_store_name(store_data.name, lang),
+                "city": localize_city(store_data.city, lang),
+            }
+        )
     return BatchResponse(
         batch_id=batch.id,
         store_id=batch.store_id,
         product_id=batch.product_id,
-        product=serialize_product_summary(batch.product),
-        store=StoreSummary.model_validate(batch.store),
+        product=serialize_product_summary(batch.product, lang=lang),
+        store=store_data,
         quantity_available=batch.quantity_available,
         regular_price=batch.regular_price,
         discount_price=batch.discount_price,
@@ -262,8 +284,39 @@ def _resolve_category(db: Session, category_id: UUID | None, category_slug: str 
 
 
 @router.get("/categories", response_model=list[CategoryResponse], tags=["catalog"])
-def list_categories(db: Session = Depends(get_db)):
-    return db.scalars(select(Category).where(Category.is_active.is_(True)).order_by(Category.name.asc())).all()
+def list_categories(
+    db: Session = Depends(get_db),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None, description="Response language"),
+):
+    cats = db.scalars(select(Category).where(Category.is_active.is_(True))).all()
+    counts_rows = db.execute(
+        select(Product.category_id, func.count(InventoryBatch.id))
+        .join(InventoryBatch, InventoryBatch.product_id == Product.id)
+        .join(Store, InventoryBatch.store_id == Store.id)
+        .where(
+            InventoryBatch.status == "active",
+            InventoryBatch.quantity_available > 0,
+            InventoryBatch.expires_at > func.now(),
+            Product.is_active.is_(True),
+            Store.is_active.is_(True),
+            Product.category_id.is_not(None),
+        )
+        .group_by(Product.category_id)
+    ).all()
+    count_by_cat = {cat_id: int(cnt) for cat_id, cnt in counts_rows}
+
+    order_idx = {slug: idx for idx, slug in enumerate(CATEGORY_ORDER)}
+    cats_sorted = sorted(cats, key=lambda c: (order_idx.get(c.slug, 999), c.name))
+    return [
+        CategoryResponse(
+            id=c.id,
+            name=localize_category_name(c.slug, c.name, lang) or c.name,
+            slug=c.slug,
+            icon=category_icon(c.slug),
+            active_count=count_by_cat.get(c.id, 0),
+        )
+        for c in cats_sorted
+    ]
 
 
 @router.get("/seller/store", response_model=StoreResponse, tags=["seller"])
@@ -528,6 +581,7 @@ def list_catalog(
         default="expires_asc",
         description="Sort order",
     ),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None, description="Response language"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
@@ -549,15 +603,26 @@ def list_catalog(
         )
     )
     search = q.strip() if q else ""
-    if search:
-        query = query.where(
-            Product.name.icontains(search, autoescape=True)
-            | Store.name.icontains(search, autoescape=True)
-            | Product.description.icontains(search, autoescape=True)
-        )
     city_filter = city.strip() if city else ""
     if city_filter:
-        query = query.where(Store.city.icontains(city_filter, autoescape=True))
+        # Match both Cyrillic and English city aliases (e.g. Almaty <-> Алматы)
+        cf_lower = city_filter.lower()
+        city_aliases = {
+            "almaty": "Алматы",
+            "алматы": "Алматы",
+            "astana": "Астана",
+            "астана": "Астана",
+            "shymkent": "Шымкент",
+            "шымкент": "Шымкент",
+        }
+        canonical_city = city_aliases.get(cf_lower)
+        if canonical_city:
+            query = query.where(
+                Store.city.icontains(city_filter, autoescape=True)
+                | Store.city.icontains(canonical_city, autoescape=True)
+            )
+        else:
+            query = query.where(Store.city.icontains(city_filter, autoescape=True))
     if store_type is not None:
         query = query.where(Store.store_type == store_type)
     if category:
@@ -589,13 +654,33 @@ def list_catalog(
     else:
         order_by = (InventoryBatch.expires_at.asc(), InventoryBatch.id.asc())
 
-    query = query.order_by(*order_by).offset(offset).limit(limit)
-    batches = db.scalars(query).unique().all()
-    return [serialize_batch_response(b) for b in batches]
+    if search:
+        # Multilingual search across KK/RU/EN titles, descriptions, stores, and categories
+        all_candidates = db.scalars(query.order_by(*order_by)).unique().all()
+        needle = search.lower()
+        matched = [
+            b
+            for b in all_candidates
+            if needle
+            in product_search_corpus(
+                b.product.name,
+                b.product.description,
+                b.store.name,
+                b.product.category.slug if b.product.category else None,
+            )
+        ]
+        batches = matched[offset : offset + limit]
+    else:
+        batches = db.scalars(query.order_by(*order_by).offset(offset).limit(limit)).unique().all()
+    return [serialize_batch_response(b, lang=lang) for b in batches]
 
 
 @router.get("/catalog/{batch_id}", response_model=BatchResponse, tags=["catalog"])
-def get_catalog_batch(batch_id: UUID, db: Session = Depends(get_db)):
+def get_catalog_batch(
+    batch_id: UUID,
+    db: Session = Depends(get_db),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None, description="Response language"),
+):
     batch = db.scalar(
         select(InventoryBatch)
         .join(InventoryBatch.product)
@@ -616,4 +701,4 @@ def get_catalog_batch(batch_id: UUID, db: Session = Depends(get_db)):
     )
     if batch is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
-    return serialize_batch_response(batch)
+    return serialize_batch_response(batch, lang=lang)

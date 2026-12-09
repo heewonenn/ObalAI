@@ -176,6 +176,7 @@ def get_buyer_recommendations(
     buyer: User = Depends(require_buyer),
     db: Session = Depends(get_db),
     limit: int = Query(default=6, ge=1, le=20),
+    lang: Literal["kk", "ru", "en"] | None = Query(default=None),
 ) -> BuyerRecommendationsResponse:
     now = datetime.now(timezone.utc)
     data_sources = ["activity_events", "favorites", "orders", "inventory_batches"]
@@ -257,7 +258,7 @@ def get_buyer_recommendations(
                     lift_vs_baseline=0.0,
                     reason_codes=["popular_discount_baseline"],
                     explanation=f"Жоғары жеңілдік (−{pct}%) · жарамдылық мерзімі: {hrs:.1f} сағ.",
-                    batch=serialize_batch_response(b),
+                    batch=serialize_batch_response(b, lang=lang),
                 )
             )
         out.sort(key=lambda x: x.score, reverse=True)
@@ -386,7 +387,7 @@ def get_buyer_recommendations(
                 lift_vs_baseline=lift,
                 reason_codes=codes,
                 explanation=explanation,
-                batch=serialize_batch_response(batch),
+                batch=serialize_batch_response(batch, lang=lang),
             )
         )
 

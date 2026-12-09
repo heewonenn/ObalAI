@@ -234,8 +234,8 @@ class ObalApiClient:
 
     # ==================== CATALOG & CATEGORIES ====================
 
-    def list_categories(self) -> list[dict[str, Any]]:
-        return self._request("GET", "/api/categories")
+    def list_categories(self, *, lang: str | None = None) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/categories", params={"lang": lang or get_lang()})
 
     def list_catalog(
         self,
@@ -248,10 +248,16 @@ class ObalApiClient:
         max_price: str | None = None,
         min_discount: int | None = None,
         sort: str = "expires_asc",
+        lang: str | None = None,
         limit: int = 24,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        params: dict[str, Any] = {"limit": limit, "offset": offset, "sort": sort}
+        params: dict[str, Any] = {
+            "limit": limit,
+            "offset": offset,
+            "sort": sort,
+            "lang": lang or get_lang(),
+        }
         cleaned = q.strip()
         if cleaned:
             params["q"] = cleaned
@@ -270,13 +276,13 @@ class ObalApiClient:
             params["min_discount"] = min_discount
         return self._request("GET", "/api/catalog", params=params)
 
-    def get_catalog_batch(self, batch_id: str) -> dict[str, Any]:
-        return self._request("GET", f"/api/catalog/{batch_id}")
+    def get_catalog_batch(self, batch_id: str, *, lang: str | None = None) -> dict[str, Any]:
+        return self._request("GET", f"/api/catalog/{batch_id}", params={"lang": lang or get_lang()})
 
     # ==================== FAVORITES & WSM ====================
 
-    def list_favorites(self) -> list[dict[str, Any]]:
-        return self._request("GET", "/api/favorites", authorized=True)
+    def list_favorites(self, *, lang: str | None = None) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/favorites", authorized=True, params={"lang": lang or get_lang()})
 
     def add_favorite(self, batch_id: str) -> dict[str, Any]:
         return self._request("POST", f"/api/favorites/{batch_id}", authorized=True)
@@ -289,11 +295,12 @@ class ObalApiClient:
         batch_ids: list[str],
         *,
         weights: dict[str, str] | None = None,
+        lang: str | None = None,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {"batch_ids": batch_ids}
         if weights is not None:
             body["weights"] = weights
-        return self._request("POST", "/api/compare/wsm", json_body=body)
+        return self._request("POST", "/api/compare/wsm", params={"lang": lang or get_lang()}, json_body=body)
 
     # ==================== AI ECOSYSTEM ====================
 
@@ -307,12 +314,12 @@ class ObalApiClient:
             params={"lang": lang or get_lang(), "limit": limit},
         )
 
-    def get_buyer_recommendations(self, *, limit: int = 4) -> dict[str, Any]:
+    def get_buyer_recommendations(self, *, limit: int = 4, lang: str | None = None) -> dict[str, Any]:
         return self._request(
             "GET",
             "/api/ai/recommendations",
             authorized=True,
-            params={"limit": limit},
+            params={"limit": limit, "lang": lang or get_lang()},
         )
 
     def ask_ai_assistant(
@@ -623,3 +630,86 @@ class ObalApiClient:
 
     def list_admin_orders(self, *, limit: int = 100) -> list[dict[str, Any]]:
         return self._request("GET", "/api/admin/orders", authorized=True, params={"limit": limit})
+
+    # ==================== EMAIL, PASSWORD RESET, ANALYTICS & EXPORT ====================
+
+    def forgot_password(self, email: str, *, lang: str | None = None) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/auth/forgot-password",
+            json_body={"email": email, "lang": lang or get_lang()},
+        )
+
+    def reset_password(self, email: str, code: str, new_password: str) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/auth/reset-password",
+            json_body={"email": email, "code": code, "new_password": new_password},
+        )
+
+    def send_order_receipt_email(
+        self,
+        order_id: str,
+        *,
+        recipient_email: str | None = None,
+        lang: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"lang": lang or get_lang()}
+        if recipient_email:
+            body["recipient_email"] = recipient_email
+        return self._request(
+            "POST",
+            f"/api/email/send-order-receipt/{order_id}",
+            authorized=True,
+            json_body=body,
+        )
+
+    def send_custom_email(
+        self,
+        *,
+        recipient_email: str,
+        subject: str,
+        message: str,
+        email_type: str = "custom",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/api/email/send",
+            authorized=True,
+            json_body={
+                "recipient_email": recipient_email,
+                "subject": subject,
+                "message": message,
+                "email_type": email_type,
+            },
+        )
+
+    def list_email_logs(self, *, limit: int = 30) -> list[dict[str, Any]]:
+        return self._request("GET", "/api/email/logs", authorized=True, params={"limit": limit})
+
+    def get_analytics(self, *, scope: str = "platform") -> dict[str, Any]:
+        return self._request(
+            "GET",
+            "/api/reports/analytics",
+            authorized=bool(self.token),
+            params={"scope": scope},
+        )
+
+    def download_bytes(self, path: str) -> bytes:
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        try:
+            response = self._client.get(path, headers=headers)
+        except httpx.HTTPError as exc:
+            raise ApiError(str(exc), is_network_error=True) from exc
+        if response.status_code >= 400:
+            detail = response.text[:240]
+            try:
+                body = response.json()
+                if isinstance(body, dict) and isinstance(body.get("detail"), str):
+                    detail = body["detail"]
+            except ValueError:
+                pass
+            raise ApiError(detail, status_code=response.status_code, detail=detail)
+        return response.content

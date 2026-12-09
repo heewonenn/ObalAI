@@ -153,3 +153,6 @@
   - `stores`: `store_type` (`restaurant`, `cafe`, `bakery`, `supermarket`, `grocery`, `pastry`), `phone`, `working_hours`, индекс `ix_stores_type_city_active`;
   - `orders`: `delivery_phone`, `delivery_fee`, `payment_method` (`pay_on_pickup`, `card_sandbox`, `kaspi_qr_sandbox`), `payment_status` (`unpaid`, `paid_sandbox`, `paid`, `refunded`), `payment_reference`, `paid_at`;
   - `categories`: идемпотентное наполнение 8 категорий каталога.
+- `0006_email_and_password_reset`:
+  - `password_reset_codes`: одноразовые 6-значные OTP-коды восстановления пароля (Argon2id `code_hash`, 15-мин TTL `expires_at`, `used_at`);
+  - `email_logs`: журнал отправленных писем (`order_receipt`, `password_reset`, `analytics_report`, `custom`) с режимом доставки (`smtp` или `local_outbox` `.eml`), статусом (`sent`/`failed`) и ссылкой на файл.

@@ -195,6 +195,45 @@ class ProfileView(QWidget):
         cols.addWidget(pw_card, stretch=9)
         root.addWidget(self.workspace)
 
+        # Card 3: Email Center (SMTP / Outbox + Email History)
+        self.email_card = QFrame()
+        self.email_card.setObjectName("surfaceCard")
+        el = QVBoxLayout(self.email_card)
+        el.setContentsMargins(22, 20, 22, 20)
+        el.setSpacing(10)
+
+        self.email_step = QLabel("03 / ЭЛЕКТРОНДЫҚ ПОШТА (SMTP / OUTBOX)")
+        self.email_step.setObjectName("stepLabel")
+        self.email_title = QLabel("Email хабарлама жіберу және пошта журналы")
+        self.email_title.setObjectName("sectionTitle")
+        el.addWidget(self.email_step)
+        el.addWidget(self.email_title)
+
+        self.email_feedback = FeedbackBanner()
+        el.addWidget(self.email_feedback)
+
+        email_row = QHBoxLayout()
+        email_row.setSpacing(10)
+        self.email_to_input = QLineEdit()
+        self.email_to_input.setPlaceholderText("Алушы email (мысалы: user@example.com)")
+        self.email_subj_input = QLineEdit()
+        self.email_subj_input.setPlaceholderText("Хат тақырыбы (мысалы: ObalAi есебі)")
+        self.email_msg_input = QLineEdit()
+        self.email_msg_input.setPlaceholderText("Хат мәтіні...")
+        self.send_email_btn = QPushButton("✉️ Жіберу")
+        self.send_email_btn.setProperty("variant", "primary")
+        self.send_email_btn.clicked.connect(self._send_email)
+        email_row.addWidget(self.email_to_input, stretch=3)
+        email_row.addWidget(self.email_subj_input, stretch=3)
+        email_row.addWidget(self.email_msg_input, stretch=4)
+        email_row.addWidget(self.send_email_btn)
+        el.addLayout(email_row)
+
+        self.email_logs_box = QVBoxLayout()
+        self.email_logs_box.setSpacing(6)
+        el.addLayout(self.email_logs_box)
+        root.addWidget(self.email_card)
+
         self.footer = SiteFooter()
         root.addWidget(self.footer)
         root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
@@ -256,10 +295,12 @@ class ProfileView(QWidget):
         signed_in = self.api.user is not None and bool(self.api.token)
         self.gate_card.setVisible(not signed_in)
         self.workspace.setVisible(signed_in)
+        self.email_card.setVisible(signed_in)
         if not signed_in:
             return
         self.info_feedback.clear()
         self.pw_feedback.clear()
+        self.email_feedback.clear()
         try:
             fresh = self.api.me()
         except ApiError as exc:
@@ -267,6 +308,61 @@ class ProfileView(QWidget):
             fresh = self.api.user
         if fresh:
             self._populate_user(fresh)
+            if not self.email_to_input.text().strip():
+                self.email_to_input.setText(fresh.get("email", ""))
+        self._load_email_logs()
+
+    def _clear_email_logs(self) -> None:
+        while self.email_logs_box.count():
+            item = self.email_logs_box.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+    def _load_email_logs(self) -> None:
+        self._clear_email_logs()
+        try:
+            logs = self.api.list_email_logs(limit=6)
+        except ApiError:
+            return
+        if not logs:
+            empty = QLabel("Жіберілген хаттар тарихы бос.")
+            empty.setObjectName("mutedText")
+            self.email_logs_box.addWidget(empty)
+            return
+        for row in logs:
+            line = QLabel(
+                f"✉️ [{row.get('delivery_mode')} · {row.get('status')}] "
+                f"{row.get('recipient_email')} — {row.get('subject')} "
+                f"({format_datetime(row['created_at'])})"
+            )
+            line.setObjectName("mutedText")
+            line.setWordWrap(True)
+            self.email_logs_box.addWidget(line)
+
+    def _send_email(self) -> None:
+        to_email = self.email_to_input.text().strip()
+        subj = self.email_subj_input.text().strip() or "ObalAi хабарламасы"
+        body = self.email_msg_input.text().strip()
+        if "@" not in to_email or not body:
+            self.email_feedback.set_message("Алушы email мен хат мәтінін толтырыңыз.", "error")
+            return
+        self.send_email_btn.setDisabled(True)
+        try:
+            res = self.api.send_custom_email(recipient_email=to_email, subject=subj, message=body)
+        except ApiError as exc:
+            self.send_email_btn.setDisabled(False)
+            self.email_feedback.set_message(translate_api_error(exc), "error")
+            return
+        self.send_email_btn.setDisabled(False)
+        self.email_msg_input.clear()
+        self.email_feedback.set_message(
+            f"Хат сәтті жіберілді ({res.get('delivery_mode')}, {res.get('recipient_email')}).",
+            "success",
+        )
+        self._load_email_logs()
 
     def _save_profile(self) -> None:
         self.save_profile_btn.setDisabled(True)

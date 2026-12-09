@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .api_client import ApiError, ObalApiClient, translate_api_error
+from .charts_widget import export_order_receipt_pdf_unicode
 from .formatting import (
     format_datetime,
     format_money,
@@ -126,10 +129,13 @@ class BuyerOrdersView(QWidget):
         header = QHBoxLayout()
         self.section_title = QLabel(t("orders_section_title"))
         self.section_title.setObjectName("sectionTitle")
+        self.export_csv_btn = QPushButton("📊 CSV экспорт")
+        self.export_csv_btn.clicked.connect(self._export_orders_csv)
         self.refresh_btn = QPushButton(t("refresh"))
         self.refresh_btn.clicked.connect(lambda: self.load_orders(append=False))
         header.addWidget(self.section_title)
         header.addStretch(1)
+        header.addWidget(self.export_csv_btn)
         header.addWidget(self.refresh_btn)
         orders_layout.addLayout(header)
 
@@ -330,6 +336,15 @@ class BuyerOrdersView(QWidget):
                 line.setWordWrap(True)
                 layout.addWidget(line)
 
+            actions_row = QHBoxLayout()
+            actions_row.setSpacing(8)
+            pdf_btn = QPushButton("📄 PDF чек")
+            pdf_btn.clicked.connect(lambda _=False, o=order, c=code: self._export_order_pdf(o, c))
+            email_btn = QPushButton("✉️ Email-ге жіберу")
+            email_btn.clicked.connect(lambda _=False, oid=order_id, c=code: self._email_order_receipt(oid, c))
+            actions_row.addWidget(pdf_btn)
+            actions_row.addWidget(email_btn)
+
             if status == "reserved":
                 cancel_btn = QPushButton(t("orders_cancel_btn"))
                 cancel_btn.setProperty("variant", "danger")
@@ -337,9 +352,42 @@ class BuyerOrdersView(QWidget):
                 cancel_btn.clicked.connect(
                     lambda _=False, oid=order_id, c=code: self._cancel_order(oid, c)
                 )
-                layout.addWidget(cancel_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+                actions_row.addWidget(cancel_btn)
+            actions_row.addStretch(1)
+            layout.addLayout(actions_row)
 
             self.orders_container.addWidget(card)
+
+    def _export_orders_csv(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "CSV сақтау", "obalai_my_orders.csv", "CSV Files (*.csv)")
+        if not path:
+            return
+        try:
+            data = self.api.download_bytes("/api/export/orders.csv")
+            Path(path).write_bytes(data)
+            self.action_feedback.set_message(f"Тапсырыстар CSV файлына сақталды: {Path(path).name}", "success")
+        except (ApiError, OSError) as exc:
+            self.action_feedback.set_message(str(exc), "error")
+
+    def _export_order_pdf(self, order: dict[str, Any], code: str) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "PDF чек сақтау", f"obalai_{code}.pdf", "PDF Files (*.pdf)")
+        if not path:
+            return
+        try:
+            export_order_receipt_pdf_unicode(order, path)
+            self.action_feedback.set_message(f"PDF чек сақталды: {Path(path).name}", "success")
+        except OSError as exc:
+            self.action_feedback.set_message(str(exc), "error")
+
+    def _email_order_receipt(self, order_id: str, code: str) -> None:
+        try:
+            res = self.api.send_order_receipt_email(order_id)
+            self.action_feedback.set_message(
+                f"{code} чегі {res.get('recipient_email')} поштасына жіберілді ({res.get('delivery_mode')}).",
+                "success",
+            )
+        except ApiError as exc:
+            self.action_feedback.set_message(translate_api_error(exc), "error")
 
     def _cancel_order(self, order_id: str, code: str) -> None:
         if order_id in self.cancelling_ids:
